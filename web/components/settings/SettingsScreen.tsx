@@ -1,11 +1,12 @@
 import { ChevronLeft, Info } from "lucide-react";
 import { useEffect, useState } from "react";
+import { ServerForm } from "@/components/settings/ServerForm";
 import { PromptForm } from "@/components/settings/PromptForm";
 import { ServerList } from "@/components/settings/ServerList";
 import { Button } from "@/components/ui/button";
 import { postJson, UnauthorizedError } from "@/lib/api";
 import type { Route } from "@/lib/route";
-import { loadSettings, type ServerView, setServerEnabled } from "@/lib/settings";
+import { deleteServer, loadSettings, type ServerView, setServerEnabled } from "@/lib/settings";
 import { cn } from "@/lib/utils";
 
 const backToVoice = () => (location.hash = "");
@@ -39,6 +40,25 @@ export function SettingsScreen({ route, onUnauthorized }: { route: Exclude<Route
     }
   }
 
+  const desktop = () => matchMedia("(min-width: 1024px)").matches;
+
+  function saved(server: ServerView, wasNew: boolean) {
+    setData((d) => d && { ...d, servers: wasNew ? [...d.servers, server] : d.servers.map((s) => (s.id === server.id ? server : s)) });
+    if (!desktop()) location.hash = "#settings";
+    else if (wasNew) location.replace(`#settings/server/${server.id}`);
+  }
+
+  async function remove(server: ServerView) {
+    try {
+      await deleteServer(server.id);
+    } catch (e) {
+      setSaveFailed(true);
+      return fail(e);
+    }
+    setData((d) => d && { ...d, servers: d.servers.filter((s) => s.id !== server.id) });
+    location.hash = "#settings";
+  }
+
   async function logout() {
     await postJson("/api/logout", {}).catch(() => {});
     backToVoice();
@@ -46,10 +66,15 @@ export function SettingsScreen({ route, onUnauthorized }: { route: Exclude<Route
   }
 
   const onServer = route.view === "server";
+  const editing = route.view === "server" && route.id !== "new" ? data?.servers.find((s) => s.id === route.id) : undefined;
+  const unknown = !!data && route.view === "server" && route.id !== "new" && !editing;
+  useEffect(() => {
+    if (unknown) location.replace("#settings");
+  }, [unknown]);
   return (
     <div className="relative flex h-full flex-col bg-background pt-[env(safe-area-inset-top)]">
       <header className="flex h-14 shrink-0 items-center gap-2 border-b bg-[rgba(5,13,31,.9)] px-2 lg:px-6">
-        <Button variant="ghost" size="icon" className="size-11 lg:hidden" aria-label="Zurück zum Gespräch" onClick={backToVoice}>
+        <Button variant="ghost" size="icon" className="size-11 lg:hidden" aria-label={onServer ? "Zurück zur Liste" : "Zurück zum Gespräch"} onClick={onServer ? () => (location.hash = "#settings") : backToVoice}>
           <ChevronLeft className="size-6" />
         </Button>
         <h1 className="text-base font-medium">Einstellungen</h1>
@@ -78,8 +103,16 @@ export function SettingsScreen({ route, onUnauthorized }: { route: Exclude<Route
             </>
           )}
         </div>
-        <section className={cn("items-center justify-center rounded-lg border border-dashed p-8 text-muted-foreground", onServer ? "flex" : "hidden lg:flex")}>
+        <section
+          className={cn(
+            "items-center justify-center text-muted-foreground",
+            onServer ? "flex items-start justify-start p-4 lg:rounded-lg lg:border lg:p-6" : "hidden rounded-lg border border-dashed p-8 lg:flex",
+          )}
+        >
           {!onServer && "Server wählen oder hinzufügen"}
+          {data && route.view === "server" && (route.id === "new" || editing) && (
+            <ServerForm key={route.id} server={editing} onSaved={saved} onDelete={remove} onUnauthorized={onUnauthorized} />
+          )}
         </section>
       </div>
     </div>

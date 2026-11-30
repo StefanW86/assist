@@ -21,7 +21,7 @@ test.afterEach(async ({ page }) => {
 const track = (name: string) => (names.push(name.toLowerCase()), name);
 const openNew = async (page: Page) => {
   await page.getByRole("button", { name: "Einstellungen" }).click();
-  await page.getByRole("button", { name: "Hinzufügen" }).click();
+  await page.getByRole("button", { name: "Hinzufügen", exact: true }).click();
 };
 const openServer = async (page: Page, name: string) => {
   await page.getByRole("button", { name: "Einstellungen" }).click();
@@ -42,7 +42,7 @@ test("Anlegen mit Token und Bestätigung „Immer“", async ({ page, isMobile }
   await page.getByRole("radio", { name: /Über Assist-Server/ }).click();
   await page.getByRole("combobox", { name: "Bestätigung vor dem Ausführen" }).click();
   await page.getByRole("option", { name: "Immer" }).click();
-  await page.getByRole("button", { name: "Speichern", exact: true }).click();
+  await page.locator("form").getByRole("button", { name: "Speichern", exact: true }).click();
 
   const listed = page.getByTestId(/^server-/).filter({ hasText: name });
   await expect(listed.getByText("Über Assist-Server")).toBeVisible();
@@ -60,7 +60,7 @@ test("Feldfehler vom Server stehen unter den Feldern, es entsteht kein Server", 
   await createServer(page, first);
   await openNew(page);
   await fill(page, { name: first.toLowerCase() });
-  await page.getByRole("button", { name: "Speichern", exact: true }).click();
+  await page.locator("form").getByRole("button", { name: "Speichern", exact: true }).click();
 
   const nameField = page.getByLabel("Name", { exact: true });
   await expect(nameField).toHaveAttribute("aria-invalid", "true");
@@ -75,7 +75,7 @@ test("Fehler zum Modus steht in der Modus-Karte", async ({ page, isMobile }) => 
   await openNew(page);
   await fill(page, { name: track(`E2E ${rand()}`), url: "http://192.168.178.40/mcp", description: "Test" });
   await page.getByRole("radio", { name: /Direkt über OpenAI/ }).click();
-  await page.getByRole("button", { name: "Speichern", exact: true }).click();
+  await page.locator("form").getByRole("button", { name: "Speichern", exact: true }).click();
   await expect(card(page, /Direkt über OpenAI/)).toContainText("Braucht eine öffentliche https-Adresse");
 });
 
@@ -84,7 +84,7 @@ test("Token entfernen", async ({ page, isMobile }) => {
   const server = await createServer(page, track(`E2E ${rand()}`));
   await openServer(page, server.name);
   await page.getByRole("button", { name: "Entfernen" }).click();
-  await page.getByRole("button", { name: "Speichern", exact: true }).click();
+  await page.locator("form").getByRole("button", { name: "Speichern", exact: true }).click();
   await expect.poll(async () => (await listServers(page)).find((s) => s.id === server.id)?.hasToken).toBe(false);
   await page.reload();
   await expect(page.getByLabel("Name", { exact: true })).toHaveValue(server.name);

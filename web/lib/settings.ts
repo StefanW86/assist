@@ -1,4 +1,4 @@
-import { getJson, putJson } from "./api";
+import { deleteJson, getJson, postJson, putJson } from "./api";
 
 export type ServerView = {
   id: number;
@@ -20,3 +20,14 @@ export const savePrompt = (prompt: string) => putJson<void>("/api/settings/promp
 /** Ohne `token` behält der Server den gespeicherten Token. */
 export const setServerEnabled = ({ id, name, url, description, mode, confirm }: ServerView, enabled: boolean) =>
   putJson<ServerView>(`/api/settings/servers/${id}`, { name, url, description, mode, confirm, enabled });
+
+export type ServerInput = Pick<ServerView, "name" | "url" | "description" | "mode" | "confirm" | "enabled"> & {
+  /** undefined bzw. "" = behalten, null = entfernen */
+  token?: string | null;
+};
+
+export const saveServer = (id: number | "new", input: ServerInput) => {
+  const body = { ...input, token: input.token === "" ? undefined : input.token };
+  return id === "new" ? postJson<ServerView>("/api/settings/servers", body) : putJson<ServerView>(`/api/settings/servers/${id}`, body);
+};
+export const deleteServer = (id: number) => deleteJson(`/api/settings/servers/${id}`);

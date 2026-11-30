@@ -11,6 +11,8 @@
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
@@ -30,6 +32,8 @@
   --secondary-foreground: #cfe3ff;
   --muted: rgba(10, 30, 70, 0.55);
   --muted-foreground: #7fb6ff;
+  --popover: #050d1f;
+  --popover-foreground: #cfe3ff;
   --accent: #5fb0ff;
   --accent-foreground: #02060f;
   --destructive: #ff6b7a;
