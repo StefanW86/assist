@@ -4,3 +4,7 @@ dist
 .superpowers/
 .env.*
 !.env.example
+test-results/
+playwright-report/
+data/
+.env.preview
