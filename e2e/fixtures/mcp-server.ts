@@ -33,7 +33,7 @@ export async function startMcpFixture(port: number): Promise<{ url: string; call
   });
   await new Promise<void>((resolve) => http.listen(port, "127.0.0.1", resolve));
   const { port: actual } = http.address() as AddressInfo;
-  return { url: `http://127.0.0.1:${actual}/mcp`, calls, close: () => new Promise((resolve) => http.close(() => resolve())) };
+  return { url: `http://127.0.0.1:${actual}/mcp`, calls, close: () => new Promise((resolve) => (http.close(() => resolve()), http.closeAllConnections())) };
 }
 
 if (import.meta.main) {

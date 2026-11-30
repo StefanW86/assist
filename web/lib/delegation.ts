@@ -10,8 +10,15 @@ export const INPUT_TRANSCRIPT_DELTA = "session.input_transcript.delta";
 export const OUTPUT_TRANSCRIPT_DELTA = "session.output_transcript.delta";
 export const SESSION_CLOSED = "session.closed";
 
-// Fester Satz: ein vom Modell gewaehlter Name wie "../transcript" darf nie zu einem anderen Endpunkt werden.
+// Fester Satz bzw. enges Muster: ein vom Modell gewaehlter Name wie "../transcript" darf nie zu einem anderen Endpunkt werden.
 const TOOLS = new Set(["ha_search", "ha_get_state", "ha_call_service", "confirm_action"]);
+const MCP_TOOL = /^m\d+_[A-Za-z0-9_-]+$/;
+
+/** Server-Endpunkt eines Function-Calls; undefined bei unbekanntem Tool. */
+export function toolPath(name: string): string | undefined {
+  if (TOOLS.has(name)) return `/api/tools/${name}`;
+  if (MCP_TOOL.test(name)) return `/api/mcp/tools/${encodeURIComponent(name)}`;
+}
 
 export function createDelegationHandler(
   send: (msg: object) => unknown,
@@ -26,7 +33,7 @@ export function createDelegationHandler(
   };
 
   async function run(item: any): Promise<unknown> {
-    if (!TOOLS.has(item.name)) return { error: "unknown_tool" };
+    if (!toolPath(item.name)) return { error: "unknown_tool" };
     let args: unknown;
     try {
       args = JSON.parse(item.arguments);

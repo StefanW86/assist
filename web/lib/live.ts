@@ -9,6 +9,7 @@ import {
   INPUT_TRANSCRIPT_DELTA,
   OUTPUT_TRANSCRIPT_DELTA,
   SESSION_CLOSED,
+  toolPath,
 } from "./delegation.ts";
 
 const DATA_CHANNEL = "oai-events";
@@ -22,6 +23,7 @@ export type LiveEvents = {
   onAssistantText(text: string, final: boolean): void;
   onWorking(active: boolean): void;
   onError(msg: string): void;
+  onUnreachable(names: string[]): void;
 };
 
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -78,7 +80,7 @@ export async function connectLive(ev: LiveEvents): Promise<{ close(): void; micS
       async (name, args) => {
         user.end();
         await posting; // ein "Ja" muss beim Server sein, bevor confirm_action laeuft
-        return postJson(`/api/tools/${name}`, args);
+        return postJson(toolPath(name)!, args);
       },
       ev.onWorking,
     );
@@ -108,7 +110,8 @@ export async function connectLive(ev: LiveEvents): Promise<{ close(): void; micS
         if (pc.iceGatheringState === "complete") (clearTimeout(timer), resolve());
       });
     });
-    const answer = await postJson<{ sdp: string; id: string }>("/api/session", { sdp: pc.localDescription!.sdp });
+    const answer = await postJson<{ sdp: string; id: string; unreachable: string[] }>("/api/session", { sdp: pc.localDescription!.sdp });
+    ev.onUnreachable(answer.unreachable);
     await pc.setRemoteDescription({ type: "answer", sdp: answer.sdp });
 
     return {

@@ -21,7 +21,7 @@ export interface LiveClient {
   create(session: object, sdp: string): Promise<{ id: string; sdp: string }>;
 }
 
-export type SessionExtras = { promptAddition: string; servers: PromptServer[] };
+export type SessionExtras = { promptAddition: string; servers: PromptServer[]; tools?: object[] };
 
 export function buildSessionConfig(config: Config, extras: SessionExtras): object {
   return {
@@ -32,7 +32,7 @@ export function buildSessionConfig(config: Config, extras: SessionExtras): objec
       responses: {
         model: config.liveBackendModel,
         instructions: withAdditions(BACKEND_PROMPT, BACKEND_SERVICES_HINT, extras),
-        tools: [{ type: "web_search" }, ...HA_TOOL_DEFS],
+        tools: [{ type: "web_search" }, ...HA_TOOL_DEFS, ...(extras.tools ?? [])],
         tool_choice: "auto",
       },
     },

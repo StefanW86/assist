@@ -5,6 +5,7 @@ import type { Config } from "./config.ts";
 import type { McpClient } from "./mcp/client.ts";
 import { ConfirmationStore } from "./ha/guard.ts";
 import { haRoutes } from "./ha/routes.ts";
+import { createMcpProxy } from "./mcp/proxy.ts";
 import { buildSessionConfig, type LiveClient } from "./live.ts";
 import { callRoutes } from "./phone.ts";
 import { settingsRoutes } from "./settings/routes.ts";
@@ -14,6 +15,8 @@ export type AppDeps = { config: Config; live: LiveClient; ha: Pick<McpClient, "c
 
 export function createApp(deps: AppDeps): Hono {
   const now = deps.now ?? Date.now;
+  const store = new ConfirmationStore(now);
+  const proxy = createMcpProxy(deps.settings, store);
   const app = new Hono();
   app.use("/api/*", bodyLimit({ maxSize: 64 * 1024, onError: (c) => c.body(null, 413) }));
   app.use("/api/*", requireAuth(deps.config, now, ["/api/login", "/api/me", "/api/logout"]));
@@ -21,9 +24,10 @@ export function createApp(deps: AppDeps): Hono {
   app.post("/api/session", async (c) => {
     const body = await c.req.json().catch(() => null);
     if (typeof body?.sdp !== "string" || !body.sdp) return c.json({ error: "invalid_sdp" }, 400);
+    const { servers, tools, unreachable } = await proxy.loadSession();
     try {
-      const { id, sdp } = await deps.live.create(buildSessionConfig(deps.config, { promptAddition: deps.settings.getPrompt(), servers: deps.settings.listServers().filter((s) => s.enabled) }), body.sdp);
-      return c.json({ sdp, id });
+      const { id, sdp } = await deps.live.create(buildSessionConfig(deps.config, { promptAddition: deps.settings.getPrompt(), servers, tools }), body.sdp);
+      return c.json({ sdp, id, unreachable });
     } catch (e) {
       // only the status: upstream messages may echo (masked) key material
       console.error("live session create failed", (e as { status?: number })?.status ?? "");
@@ -31,7 +35,8 @@ export function createApp(deps: AppDeps): Hono {
     }
   });
   app.route("/", callRoutes(deps.config, deps.settings));
-  app.route("/api", haRoutes(deps.ha, deps.config, new ConfirmationStore(now)));
+  app.route("/api", haRoutes(deps.ha, deps.config, store));
+  app.route("/api", proxy.routes);
   app.route("/api", settingsRoutes(deps.settings));
   return app;
 }

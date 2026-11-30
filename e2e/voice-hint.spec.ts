@@ -1,14 +1,16 @@
 import { expect, test } from "@playwright/test";
 import { login } from "./helpers.ts";
 
-// Chromium braucht ein Fake-Mikrofon; WebKit kennt die Schalter nicht
-const FAKE_MEDIA = ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"];
-test.use({
-  permissions: ["microphone"],
-  launchOptions: [async ({ browserName }, use) => use(browserName === "chromium" ? { args: FAKE_MEDIA } : {}), { scope: "worker" }],
-});
-
 test("Hinweis-Pille zeigt nicht erreichbare Server bis zurück auf Bereit", async ({ page }) => {
+  // Der Docker-Browser hat kein Mikrofon und übernimmt keine Fake-Media-Schalter: synthetischer Ton statt Mikrofon
+  await page.addInitScript(() => {
+    navigator.mediaDevices.getUserMedia = async () => {
+      const ctx = new AudioContext();
+      const dest = ctx.createMediaStreamDestination();
+      ctx.createOscillator().connect(dest);
+      return dest.stream;
+    };
+  });
   await login(page);
   await page.route("/api/session", (route) => route.fulfill({ json: { sdp: "ungültig", id: "live_x", unreachable: ["E2E Pantry", "Kalender"] } }));
   await page.getByRole("button", { name: "Gespräch starten" }).click();

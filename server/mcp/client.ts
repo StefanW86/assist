@@ -3,6 +3,8 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 
 export interface McpTool {
   name: string;
+  description?: string;
+  inputSchema?: object;
   annotations?: { readOnlyHint?: boolean };
 }
 

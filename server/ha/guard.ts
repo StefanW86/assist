@@ -1,12 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-export type PendingAction = {
-  domain: string;
-  service: string;
-  entity_id: string;
-  data?: Record<string, unknown>;
-  description: string;
-};
+export type PendingAction = { description: string; run: () => Promise<unknown> };
 
 const TTL_MS = 60_000;
 

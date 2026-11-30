@@ -81,6 +81,7 @@ export function openSettingsStore(file: string, keyHex: string) {
       const row = db.prepare("SELECT token_enc FROM mcp_servers WHERE id = ?").get(id);
       return typeof row?.token_enc === "string" ? decrypt(row.token_enc) : null;
     },
+    getServerUpdatedAt: (id: number): string | null => (db.prepare("SELECT updated_at FROM mcp_servers WHERE id = ?").get(id)?.updated_at as string) ?? null,
     close: () => db.close(),
   };
 }

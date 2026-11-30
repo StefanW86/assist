@@ -1,9 +1,10 @@
-import { Hono } from "hono";
+import { type Context, Hono } from "hono";
 import type { Config } from "../config.ts";
 import type { McpClient } from "../mcp/client.ts";
 import { needsConfirmation, type ConfirmationStore, type PendingAction } from "./guard.ts";
 
 type Args = Record<string, unknown>;
+export type Tool = (args: Args) => Promise<unknown>;
 type EntityRecord = { entity_id: string; state?: unknown; attributes?: { device_class?: string; friendly_name?: string } };
 
 // Keys that would retarget a service call away from the checked entity_id.
@@ -33,15 +34,7 @@ export function haRoutes(ha: Pick<McpClient, "callTool">, config: Config, store:
     return rec!;
   }
 
-  const callService = (a: PendingAction) =>
-    ha.callTool("ha_call_service", {
-      domain: a.domain,
-      service: a.service,
-      entity_id: a.entity_id,
-      ...(a.data ? { data: a.data } : {}),
-    });
-
-  const tools: Record<string, (args: Args) => Promise<unknown>> = {
+  const tools: Record<string, Tool> = {
     async ha_search(args) {
       const domain = args.domain == null ? undefined : str(args.domain, "domain");
       // nur mit domain darf query fehlen: dann listet ha-mcp alle Entitaeten der Domain
@@ -76,40 +69,26 @@ export function haRoutes(ha: Pick<McpClient, "callTool">, config: Config, store:
       const rec = await getState(entity_id);
       const name = rec.attributes?.friendly_name ?? entity_id;
       const action: PendingAction = {
-        domain,
-        service,
-        entity_id,
-        ...(data ? { data: data as Args } : {}),
         description: `${name}: ${domain}.${service}`,
+        run: () => ha.callTool("ha_call_service", { domain, service, entity_id, ...(data ? { data } : {}) }),
       };
       if (needsConfirmation(rec, config.haConfirmEntities)) {
         return { status: "confirmation_required", action_id: store.create(action), description: action.description };
       }
-      return { status: "done", result: await callService(action) };
+      return { status: "done", result: await action.run() };
     },
 
     async confirm_action(args) {
       const res = store.take(str(args.action_id, "action_id"));
       if ("error" in res) return res;
-      await callService(res);
+      await res.run();
       return { status: "done" };
     },
   };
 
   const app = new Hono();
 
-  app.post("/tools/:name", async (c) => {
-    const tool = Object.hasOwn(tools, c.req.param("name")) ? tools[c.req.param("name")] : undefined;
-    if (!tool) return c.json({ error: "unknown_tool" });
-    const args = await c.req.json().catch(() => null);
-    if (!args || typeof args !== "object" || Array.isArray(args)) return c.json({ error: "invalid_body" });
-    try {
-      return c.json((await tool(args)) as object);
-    } catch (e) {
-      console.error(`tool ${c.req.param("name")} failed:`, e instanceof Error ? (e.cause ?? e.message) : e);
-      return c.json({ error: e instanceof Error ? e.message : String(e) });
-    }
-  });
+  app.post("/tools/:name", toolHandler((name) => (Object.hasOwn(tools, name) ? tools[name] : undefined)));
 
   app.post("/transcript", async (c) => {
     const body = await c.req.json().catch(() => null);
@@ -120,3 +99,17 @@ export function haRoutes(ha: Pick<McpClient, "callTool">, config: Config, store:
 
   return app;
 }
+
+/** POST handler for function calls from the browser; `lookup` returns undefined for unknown tools. */
+export const toolHandler = (lookup: (name: string) => Tool | undefined) => async (c: Context) => {
+  const tool = lookup(c.req.param("name") ?? "");
+  if (!tool) return c.json({ error: "unknown_tool" });
+  const args = await c.req.json().catch(() => null);
+  if (!args || typeof args !== "object" || Array.isArray(args)) return c.json({ error: "invalid_body" });
+  try {
+    return c.json((await tool(args)) as object);
+  } catch (e) {
+    console.error(`tool ${c.req.param("name")} failed:`, e instanceof Error ? (e.cause ?? e.message) : e);
+    return c.json({ error: e instanceof Error ? e.message : String(e) });
+  }
+};
