@@ -5,6 +5,7 @@ import { Hono } from "hono";
 import OpenAI from "openai";
 import type { Config } from "./config.ts";
 import { buildSessionConfig } from "./live.ts";
+import type { SettingsStore } from "./settings/store.ts";
 
 const E164 = /^\+[1-9]\d{6,14}$/;
 const HEADER = "x-assist";
@@ -12,7 +13,15 @@ const HEADER = "x-assist";
 // Marker im SIP-Header: ohne ihn koennte jeder, der die Projekt-ID kennt, die SIP-Adresse anrufen
 const marker = (secret: string) => createHmac("sha256", secret).update("sip-call").digest("hex").slice(0, 32);
 
-export function callRoutes(config: Config): Hono {
+/** Session für Anrufe: nur Direkt-Server ohne confirm=always (Proxy und Rückfragen brauchen den Browser); keine Function-Tools. */
+export function phoneSessionConfig(config: Config, settings: SettingsStore): object {
+  const servers = settings.listServers().filter((s) => s.enabled && s.mode === "direct" && s.confirm !== "always");
+  const s = buildSessionConfig(config, { promptAddition: settings.getPrompt(), servers }) as any;
+  s.delegation.responses.tools = s.delegation.responses.tools.filter((t: any) => t.type !== "function");
+  return s;
+}
+
+export function callRoutes(config: Config, settings: SettingsStore): Hono {
   const app = new Hono();
   const p = config.phone;
   app.post("/api/call", async (c) => {
@@ -46,9 +55,7 @@ export function callRoutes(config: Config): Hono {
       if (!ours) await client.live.sessions.reject(session_id, { status_code: 603 });
       else {
         // shortcut: am Telefon laufen keine HA-Tools, weil deren Function-Calls sonst der Browser ausfuehrt; Sideband-WS zum Upgrade
-        const s = buildSessionConfig(config) as any;
-        s.delegation.responses.tools = s.delegation.responses.tools.filter((t: any) => t.type !== "function");
-        await client.live.sessions.accept(session_id, { session: { ...s, type: "live" } });
+        await client.live.sessions.accept(session_id, { session: { ...(phoneSessionConfig(config, settings) as object), type: "live" } as never });
       }
     } catch (e) {
       console.error("live call accept failed", (e as { status?: number })?.status ?? "");

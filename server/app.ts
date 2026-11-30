@@ -22,7 +22,7 @@ export function createApp(deps: AppDeps): Hono {
     const body = await c.req.json().catch(() => null);
     if (typeof body?.sdp !== "string" || !body.sdp) return c.json({ error: "invalid_sdp" }, 400);
     try {
-      const { id, sdp } = await deps.live.create(buildSessionConfig(deps.config), body.sdp);
+      const { id, sdp } = await deps.live.create(buildSessionConfig(deps.config, { promptAddition: deps.settings.getPrompt(), servers: deps.settings.listServers().filter((s) => s.enabled) }), body.sdp);
       return c.json({ sdp, id });
     } catch (e) {
       // only the status: upstream messages may echo (masked) key material
@@ -30,7 +30,7 @@ export function createApp(deps: AppDeps): Hono {
       return c.json({ error: "live_session_failed" }, 502);
     }
   });
-  app.route("/", callRoutes(deps.config));
+  app.route("/", callRoutes(deps.config, deps.settings));
   app.route("/api", haRoutes(deps.ha, deps.config, new ConfirmationStore(now)));
   app.route("/api", settingsRoutes(deps.settings));
   return app;

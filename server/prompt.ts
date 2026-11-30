@@ -103,3 +103,16 @@ export const HA_TOOL_DEFS = [
     },
   },
 ];
+
+export type PromptServer = { name: string; description: string };
+
+export const VOICE_SERVICES_HINT = "Delegiere an das Backend, wenn der Nutzer etwas aus diesen Diensten wissen oder ändern möchte.";
+export const BACKEND_SERVICES_HINT =
+  'Werkzeuge dieser Dienste: Antwortet ein Werkzeug mit status "confirmation_required", gilt dieselbe Regel wie bei Home Assistant: description vorlesen, nachfragen, confirm_action nur nach frischem Ja. Wird ein Aufruf mit confirmation_required abgelehnt, frage den Nutzer und stelle denselben Aufruf nach frischem Ja erneut.';
+
+/** Hängt Dienste-Liste und Nutzer-Hinweise an einen eingebauten Prompt; ohne beides bleibt er unverändert. */
+export function withAdditions(base: string, servicesHint: string, { promptAddition, servers }: { promptAddition: string; servers: PromptServer[] }): string {
+  const services = servers.length ? `\n\n# Weitere Dienste\n${servers.map((s) => `- ${s.name}: ${s.description}`).join("\n")}\n${servicesHint}` : "";
+  const notes = promptAddition.trim() ? `\n\n# Hinweise des Nutzers\n${promptAddition.trim()}` : "";
+  return base + services + notes;
+}

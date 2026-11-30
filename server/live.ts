@@ -15,21 +15,23 @@
 //   (response.output_item.done), sendet response.item.create (function_call_output) und dann response.create.
 import OpenAI from "openai";
 import type { Config } from "./config.ts";
-import { BACKEND_PROMPT, HA_TOOL_DEFS, VOICE_PROMPT } from "./prompt.ts";
+import { BACKEND_PROMPT, BACKEND_SERVICES_HINT, HA_TOOL_DEFS, type PromptServer, VOICE_PROMPT, VOICE_SERVICES_HINT, withAdditions } from "./prompt.ts";
 
 export interface LiveClient {
   create(session: object, sdp: string): Promise<{ id: string; sdp: string }>;
 }
 
-export function buildSessionConfig(config: Config): object {
+export type SessionExtras = { promptAddition: string; servers: PromptServer[] };
+
+export function buildSessionConfig(config: Config, extras: SessionExtras): object {
   return {
     model: "gpt-live-1",
-    instructions: VOICE_PROMPT,
+    instructions: withAdditions(VOICE_PROMPT, VOICE_SERVICES_HINT, extras),
     delegation: {
       type: "responses",
       responses: {
         model: config.liveBackendModel,
-        instructions: BACKEND_PROMPT,
+        instructions: withAdditions(BACKEND_PROMPT, BACKEND_SERVICES_HINT, extras),
         tools: [{ type: "web_search" }, ...HA_TOOL_DEFS],
         tool_choice: "auto",
       },

@@ -20,7 +20,7 @@ const config: Config = {
 };
 
 describe("buildSessionConfig", () => {
-  const s = buildSessionConfig(config) as any;
+  const s = buildSessionConfig(config, { promptAddition: "", servers: [] }) as any;
 
   it("nutzt gpt-live-1 mit Responses-Delegation und Backend-Modell aus der Config", () => {
     expect(s.model).toBe("gpt-live-1");
