@@ -1,3 +1,4 @@
+import { Settings } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { MicButton } from "@/components/MicButton";
 import { Subtitles } from "@/components/Subtitles";
@@ -104,6 +105,15 @@ export function VoiceScreen({ onUnauthorized }: { onUnauthorized: () => void }) 
   const active = status === "connected";
   return (
     <main className="relative flex h-full flex-col overflow-hidden pt-[env(safe-area-inset-top)] pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+      <Button
+        variant="ghost"
+        size="icon"
+        className="absolute top-[max(0.5rem,env(safe-area-inset-top))] right-2 size-11"
+        aria-label="Einstellungen"
+        onClick={() => (location.hash = "#settings")}
+      >
+        <Settings className="size-5" />
+      </Button>
       <p className="pt-5 text-center text-xs tracking-[0.3em] text-muted-foreground uppercase">
         Assist · <span className={active ? "text-[#9fd8ff]" : undefined}>{STATUS[status]}</span>
       </p>

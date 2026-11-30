@@ -61,5 +61,6 @@ test("Größen auf dem iPhone", async ({ page, isMobile }) => {
   await page.getByRole("button", { name: "Einstellungen" }).click();
   expect(await height(page.getByRole("switch", { name: `${server.name} aktiv` }))).toBeGreaterThanOrEqual(44);
   expect(await height(page.getByRole("button", { name: "Speichern" }))).toBeGreaterThanOrEqual(44);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  // iPhone 15 ist 393 px breit; entscheidend ist, dass nichts über den Viewport hinausragt
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
 });

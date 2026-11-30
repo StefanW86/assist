@@ -4,6 +4,12 @@ export async function login(page: Page): Promise<void> {
   await page.goto("/");
   await page.getByLabel("Kennwort").fill("e2e-pass");
   await page.getByRole("button", { name: "Anmelden" }).click();
+  await page.getByText("Bereit").waitFor();
+  // WebKit verwirft das Secure-Cookie über http://localhost (Prod läuft hinter https): ohne Secure nachtragen
+  const res = await page.request.post("/api/login", { data: { password: "e2e-pass" } });
+  const [pair] = res.headers()["set-cookie"]!.split(";");
+  const [name, ...value] = pair!.split("=");
+  await page.context().addCookies([{ name: name!, value: value.join("="), domain: "localhost", path: "/", httpOnly: true, sameSite: "Strict" }]);
 }
 
 /** Legt einen Server „E2E <Zufall>“ per API an; der Aufrufer löscht ihn mit deleteServer. */
