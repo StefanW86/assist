@@ -1,5 +1,5 @@
 {"spec": "docs/specs/0001-custom-mcp-und-systemprompt.md", "mode": "large", "tasks": [
-  {"id": "T01", "title": "Fundament: Typecheck, Playwright per Docker, Test-MCP-Server, Prüfskript", "dependsOn": [], "requirements": [], "model": "sonnet", "status": "todo", "commit": null, "notes": ""},
+  {"id": "T01", "title": "Fundament: Typecheck, Playwright per Docker, Test-MCP-Server, Prüfskript", "dependsOn": [], "requirements": [], "model": "sonnet", "status": "done", "commit": "7e79e2e", "notes": "Low: scripts/check.sh:24 Ausgabe nicht auf Fehler+Zusammenfassung gekürzt"},
   {"id": "T02", "title": "Settings-Store (SQLite, Verschlüsselung) und Settings-API", "dependsOn": ["T01"], "requirements": ["REQ-01", "REQ-02", "REQ-03", "REQ-04", "REQ-05"], "model": "opus", "status": "todo", "commit": null, "notes": ""},
   {"id": "T03", "title": "Einstellungsansicht: Navigation, Prompt, Serverliste, Leerzustand", "dependsOn": ["T02"], "requirements": ["REQ-05", "REQ-07", "REQ-18", "REQ-19", "REQ-20", "REQ-22"], "model": "sonnet", "status": "todo", "commit": null, "notes": ""},
   {"id": "T04", "title": "Server-Formular: Anlegen, Bearbeiten, Token, Löschen", "dependsOn": ["T03"], "requirements": ["REQ-02", "REQ-03", "REQ-04", "REQ-21", "REQ-22"], "model": "sonnet", "status": "todo", "commit": null, "notes": ""},
