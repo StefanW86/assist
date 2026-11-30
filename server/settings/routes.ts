@@ -27,7 +27,8 @@ export function settingsRoutes(store: SettingsStore): Hono {
     const body = await c.req.json().catch(() => null);
     const url = parseHttpUrl(body?.url);
     if (!url) return c.json({ errors: { url: URL_ERROR } }, 400);
-    const token = typeof body.token === "string" && body.token ? body.token : store.getServerSecret(Number(body.id)) ?? undefined;
+    const token =
+      typeof body.token === "string" && body.token ? body.token : body.token === null ? undefined : (store.getServerSecret(Number(body.id)) ?? undefined);
     return c.json(await testConnection(url.href, token));
   });
 

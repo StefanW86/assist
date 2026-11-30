@@ -25,7 +25,11 @@ export function approvalRoutes(settings: SettingsStore, store: ConfirmationStore
       pending.delete(key);
       return c.json({ approve: true });
     }
-    if (taken?.error === "not_confirmed") return c.json({ approve: false, reason: "not_confirmed" });
+    if (taken?.error === "not_confirmed") {
+      if (id && !store.has(id)) pending.delete(key); // nach "nein" endgültig verworfen
+      return c.json({ approve: false, reason: "not_confirmed" });
+    }
+    pending.delete(key); // unknown/expired: Eintrag ist tot
 
     // keine offene Freigabe (nie angelegt, abgelaufen oder durch ein anderes Ja verbraucht)
     const description = `${s.name}: ${body.name}`;

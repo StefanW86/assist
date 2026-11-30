@@ -37,8 +37,8 @@ export function parseHttpUrl(v: unknown): URL | null {
 }
 
 function isPublicHost(hostname: string): boolean {
-  const host = hostname.replace(/^\[|\]$/g, "").toLowerCase();
-  if (host === "localhost" || host.endsWith(".local")) return false;
+  const host = hostname.replace(/^\[|\]$/g, "").replace(/\.$/, "").toLowerCase();
+  if (host === "localhost" || host === "::" || host.endsWith(".local")) return false;
   const version = isIP(host);
   return version === 0 || !PRIVATE.check(host, version === 6 ? "ipv6" : "ipv4");
 }

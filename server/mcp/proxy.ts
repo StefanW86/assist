@@ -40,7 +40,14 @@ export function createMcpProxy(settings: SettingsStore, store: ConfirmationStore
   }
 
   async function loadSession() {
-    const enabled = settings.listServers().filter((s) => s.enabled);
+    const all = settings.listServers();
+    for (const [id, e] of cache) {
+      if (!all.some((s) => s.id === id)) {
+        void e.client.close();
+        cache.delete(id);
+      }
+    }
+    const enabled = all.filter((s) => s.enabled);
     const lists = await Promise.all(enabled.map((s) => (s.mode === "proxy" ? listTools(s).catch(() => null) : [])));
     const tools = enabled.flatMap((s, i) =>
       (lists[i] ?? []).flatMap((t) => {

@@ -42,7 +42,7 @@ export function createMcpClient(url: string, token?: string, opts: { timeoutMs?:
       const res = await run((c) => c.callTool({ name, arguments: args }, undefined, { timeout: opts.callTimeoutMs ?? opts.timeoutMs }));
       const content = (res.content ?? []) as { type: string; text?: string }[];
       const text = content.filter((p) => p.type === "text").map((p) => p.text).join("");
-      if (res.isError) throw new Error(text || "ha_error");
+      if (res.isError) throw new Error(text || "tool_error");
       try {
         return JSON.parse(text);
       } catch {

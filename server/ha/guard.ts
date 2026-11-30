@@ -66,6 +66,10 @@ export class ConfirmationStore {
     if (!isAffirmative(text)) for (const p of this.#pending.values()) p.rejected = true;
   }
 
+  has(id: string): boolean {
+    return this.#pending.has(id);
+  }
+
   take(id: string): PendingAction | { error: "unknown" | "expired" | "not_confirmed" } {
     const p = this.#pending.get(id);
     if (!p) return { error: "unknown" };
