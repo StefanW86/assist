@@ -63,7 +63,7 @@ export function callRoutes(config: Config, settings: SettingsStore): Hono {
       if (!ours) await client.live.sessions.reject(session_id, { status_code: 603 });
       else {
         // shortcut: am Telefon laufen keine HA-Tools, weil deren Function-Calls sonst der Browser ausfuehrt; Sideband-WS zum Upgrade
-        await client.live.sessions.accept(session_id, { session: { ...(phoneSessionConfig(config, settings) as object), type: "live" } as never });
+        await client.live.sessions.accept(session_id, { session: { ...phoneSessionConfig(config, settings), type: "live" } as never });
       }
     } catch (e) {
       console.error("live call accept failed", (e as { status?: number })?.status ?? "");
