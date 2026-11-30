@@ -15,22 +15,40 @@
 //   (response.output_item.done), sendet response.item.create (function_call_output) und dann response.create.
 import OpenAI from "openai";
 import type { Config } from "./config.ts";
-import { BACKEND_PROMPT, HA_TOOL_DEFS, VOICE_PROMPT } from "./prompt.ts";
+import type { ServerView } from "./settings/store.ts";
+import { BACKEND_PROMPT, BACKEND_SERVICES_HINT, HA_TOOL_DEFS, type PromptServer, VOICE_PROMPT, VOICE_SERVICES_HINT, withAdditions } from "./prompt.ts";
 
 export interface LiveClient {
   create(session: object, sdp: string): Promise<{ id: string; sdp: string }>;
 }
 
-export function buildSessionConfig(config: Config): object {
+// Direkt-Server spricht OpenAI selbst an (MCP-Tool in der Delegation), daher braucht es hier deren Token.
+export type SessionServer = PromptServer & Partial<Pick<ServerView, "id" | "url" | "mode" | "confirm">> & { token?: string | null };
+export type SessionExtras = { promptAddition: string; servers: SessionServer[]; tools?: object[] };
+
+const APPROVAL = { never: "never", always: "always", writes: { never: { read_only: true } } };
+
+function mcpTool(s: SessionServer): object {
+  return {
+    type: "mcp",
+    server_label: `m${s.id}`,
+    server_url: s.url,
+    server_description: s.description,
+    ...(s.token ? { headers: { Authorization: `Bearer ${s.token}` } } : {}),
+    require_approval: APPROVAL[s.confirm!],
+  };
+}
+
+export function buildSessionConfig(config: Config, extras: SessionExtras): object {
   return {
     model: "gpt-live-1",
-    instructions: VOICE_PROMPT,
+    instructions: withAdditions(VOICE_PROMPT, VOICE_SERVICES_HINT, extras),
     delegation: {
       type: "responses",
       responses: {
         model: config.liveBackendModel,
-        instructions: BACKEND_PROMPT,
-        tools: [{ type: "web_search" }, ...HA_TOOL_DEFS],
+        instructions: withAdditions(BACKEND_PROMPT, BACKEND_SERVICES_HINT, extras),
+        tools: [{ type: "web_search" }, ...HA_TOOL_DEFS, ...(extras.tools ?? []), ...extras.servers.filter((s) => s.mode === "direct").map(mcpTool)],
         tool_choice: "auto",
       },
     },

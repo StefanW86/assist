@@ -38,7 +38,7 @@ describe("isAffirmative", () => {
 });
 
 describe("ConfirmationStore", () => {
-  const action = { domain: "lock", service: "unlock", entity_id: "lock.haustuer", description: "Haustür aufschließen" };
+  const action = { description: "Haustür aufschließen", run: async () => null };
   const setup = () => {
     let t = 1000;
     const store = new ConfirmationStore(() => t);
@@ -98,7 +98,7 @@ describe("ConfirmationStore", () => {
   it("a successful take clears the other pending actions", () => {
     const { store, advance } = setup();
     const a = store.create(action);
-    const b = store.create({ ...action, entity_id: "lock.keller" });
+    const b = store.create({ ...action, description: "Keller aufschließen" });
     advance(2000);
     store.addUtterance("ja");
     expect(store.take(a)).toEqual(action);

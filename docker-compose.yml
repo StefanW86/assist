@@ -3,6 +3,8 @@ services:
     build: .
     init: true
     env_file: .env
+    volumes:
+      - assist-data:/app/data
     # No published ports: reachable only via the tunnel (login trusts CF-Connecting-IP).
     restart: unless-stopped
 
@@ -14,3 +16,6 @@ services:
     depends_on:
       - assist
     restart: unless-stopped
+
+volumes:
+  assist-data:

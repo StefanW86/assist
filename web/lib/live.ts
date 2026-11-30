@@ -3,12 +3,14 @@
 // Ende mit session.close und erst nach session.closed die Verbindung schliessen.
 import { postJson } from "./api.ts";
 import {
+  type ApprovalResult,
   createDelegationHandler,
   createTranscript,
   DELEGATION_CREATED,
   INPUT_TRANSCRIPT_DELTA,
   OUTPUT_TRANSCRIPT_DELTA,
   SESSION_CLOSED,
+  toolPath,
 } from "./delegation.ts";
 
 const DATA_CHANNEL = "oai-events";
@@ -22,6 +24,7 @@ export type LiveEvents = {
   onAssistantText(text: string, final: boolean): void;
   onWorking(active: boolean): void;
   onError(msg: string): void;
+  onUnreachable(names: string[]): void;
 };
 
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -73,14 +76,17 @@ export async function connectLive(ev: LiveEvents): Promise<{ close(): void; micS
       if (final) posting = posting.then(() => postJson("/api/transcript", { text })).catch((e) => ev.onError(errMsg(e)));
     });
     const assistant = createTranscript(OUTPUT_TRANSCRIPT_DELTA, [INPUT_TRANSCRIPT_DELTA, SESSION_CLOSED], ev.onAssistantText);
+    // ein "Ja" muss beim Server sein, bevor confirm_action bzw. eine Freigabe geprueft wird
+    const afterTranscript = async <T>(path: string, body: unknown) => {
+      user.end();
+      await posting;
+      return postJson<T>(path, body);
+    };
     const delegation = createDelegationHandler(
       send,
-      async (name, args) => {
-        user.end();
-        await posting; // ein "Ja" muss beim Server sein, bevor confirm_action laeuft
-        return postJson(`/api/tools/${name}`, args);
-      },
+      (name, args) => afterTranscript(toolPath(name)!, args),
       ev.onWorking,
+      (req) => afterTranscript<ApprovalResult>("/api/mcp/approval", req),
     );
 
     dc.onmessage = (m) => {
@@ -108,7 +114,8 @@ export async function connectLive(ev: LiveEvents): Promise<{ close(): void; micS
         if (pc.iceGatheringState === "complete") (clearTimeout(timer), resolve());
       });
     });
-    const answer = await postJson<{ sdp: string; id: string }>("/api/session", { sdp: pc.localDescription!.sdp });
+    const answer = await postJson<{ sdp: string; id: string; unreachable: string[] }>("/api/session", { sdp: pc.localDescription!.sdp });
+    ev.onUnreachable(answer.unreachable);
     await pc.setRemoteDescription({ type: "answer", sdp: answer.sdp });
 
     return {

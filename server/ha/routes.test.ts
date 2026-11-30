@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createApp } from "../app.ts";
 import type { Config } from "../config.ts";
-import type { HaClient } from "./client.ts";
+import type { McpClient } from "../mcp/client.ts";
 
 const base: Config = {
   openaiApiKey: "k",
@@ -12,6 +12,8 @@ const base: Config = {
   haEntityAllowlist: null,
   liveBackendModel: "m",
   port: 8080,
+  settingsKey: "ab".repeat(32),
+  dataDir: "./data",
 };
 
 const STATES: Record<string, unknown> = {
@@ -24,7 +26,7 @@ const STATES: Record<string, unknown> = {
 
 function fakeHa(opts: { throws?: boolean } = {}) {
   const calls: { name: string; args: Record<string, unknown> }[] = [];
-  const ha: HaClient = {
+  const ha: Pick<McpClient, "callTool"> = {
     async callTool(name, args) {
       calls.push({ name, args });
       if (opts.throws) throw new Error("ha down");
@@ -42,7 +44,7 @@ function fakeHa(opts: { throws?: boolean } = {}) {
 async function setup(cfg: Partial<Config> = {}, opts: { throws?: boolean } = {}) {
   const f = fakeHa(opts);
   let t = 0;
-  const app = createApp({ config: { ...base, ...cfg }, live: undefined as never, ha: f.ha, now: () => t });
+  const app = createApp({ config: { ...base, ...cfg }, live: undefined as never, ha: f.ha, settings: undefined as never, now: () => t });
   const res = await app.request("/api/login", {
     method: "POST",
     headers: { "content-type": "application/json" },

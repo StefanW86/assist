@@ -1,12 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-export type PendingAction = {
-  domain: string;
-  service: string;
-  entity_id: string;
-  data?: Record<string, unknown>;
-  description: string;
-};
+export type PendingAction = { description: string; run: () => Promise<unknown> };
 
 const TTL_MS = 60_000;
 
@@ -70,6 +64,10 @@ export class ConfirmationStore {
     this.#last = { text, at: this.#now() };
     // fail closed: anything but consent (e.g. "nein") rejects every open question for good
     if (!isAffirmative(text)) for (const p of this.#pending.values()) p.rejected = true;
+  }
+
+  has(id: string): boolean {
+    return this.#pending.has(id);
   }
 
   take(id: string): PendingAction | { error: "unknown" | "expired" | "not_confirmed" } {

@@ -1,7 +1,11 @@
+import { existsSync, readFileSync } from "node:fs";
+import { parseEnv } from "node:util";
 import { describe, expect, it } from "vitest";
 import { createApp } from "./app.ts";
 import type { Config } from "./config.ts";
-import { buildSessionConfig, type LiveClient } from "./live.ts";
+import { buildSessionConfig, createLiveClient, type LiveClient } from "./live.ts";
+import { BACKEND_PROMPT, VOICE_PROMPT } from "./prompt.ts";
+import { openSettingsStore, type SettingsStore } from "./settings/store.ts";
 
 const config: Config = {
   openaiApiKey: "sk-SECRETKEY",
@@ -13,10 +17,12 @@ const config: Config = {
   haEntityAllowlist: null,
   liveBackendModel: "backend-model-x",
   port: 8080,
+  settingsKey: "ab".repeat(32),
+  dataDir: "./data",
 };
 
 describe("buildSessionConfig", () => {
-  const s = buildSessionConfig(config) as any;
+  const s = buildSessionConfig(config, { promptAddition: "", servers: [] }) as any;
 
   it("nutzt gpt-live-1 mit Responses-Delegation und Backend-Modell aus der Config", () => {
     expect(s.model).toBe("gpt-live-1");
@@ -45,8 +51,67 @@ describe("buildSessionConfig", () => {
   });
 });
 
+describe("buildSessionConfig mit Zusatz und Diensten", () => {
+  const pantry = { name: "MyPantry", description: "Einkaufslisten, Vorrat, Rezepte" };
+
+  it("ohne Zusatz und Server sind die Prompts unveraendert", () => {
+    const s = buildSessionConfig(config, { promptAddition: "  ", servers: [] }) as any;
+    expect(s.instructions).toBe(VOICE_PROMPT);
+    expect(s.delegation.responses.instructions).toBe(BACKEND_PROMPT);
+  });
+
+  it("haengt den getrimmten Zusatz ans Ende beider Prompts", () => {
+    const s = buildSessionConfig(config, { promptAddition: " Ich heiße Stefan.\n", servers: [] }) as any;
+    expect(s.instructions).toBe(`${VOICE_PROMPT}\n\n# Hinweise des Nutzers\nIch heiße Stefan.`);
+    expect(s.delegation.responses.instructions).toBe(`${BACKEND_PROMPT}\n\n# Hinweise des Nutzers\nIch heiße Stefan.`);
+  });
+
+  it("listet Dienste vor den Hinweisen des Nutzers", () => {
+    const s = buildSessionConfig(config, { promptAddition: "Hallo", servers: [pantry] }) as any;
+    for (const text of [s.instructions, s.delegation.responses.instructions]) {
+      expect(text).toContain("# Weitere Dienste\n- MyPantry: Einkaufslisten, Vorrat, Rezepte");
+      expect(text.indexOf("# Weitere Dienste")).toBeLessThan(text.indexOf("# Hinweise des Nutzers"));
+    }
+    expect(s.instructions).toContain("Delegiere an das Backend, wenn der Nutzer etwas aus diesen Diensten wissen oder ändern möchte.");
+    expect(s.delegation.responses.instructions).toContain('Antwortet ein Werkzeug mit status "confirmation_required"');
+  });
+});
+
+describe("buildSessionConfig mit Direkt-Servern", () => {
+  const direct = { id: 5, name: "Pantry", url: "https://pantry.example/mcp", description: "Vorrat", mode: "direct", confirm: "writes", token: "t" } as const;
+  const mcpTools = (servers: object[]) =>
+    (buildSessionConfig(config, { promptAddition: "", servers: servers as any }) as any).delegation.responses.tools.filter((t: any) => t.type === "mcp");
+
+  it("bildet einen Direkt-Server mit Token und writes ab", () => {
+    expect(mcpTools([direct])).toEqual([
+      {
+        type: "mcp",
+        server_label: "m5",
+        server_url: "https://pantry.example/mcp",
+        server_description: "Vorrat",
+        headers: { Authorization: "Bearer t" },
+        require_approval: { never: { read_only: true } },
+      },
+    ]);
+  });
+
+  it("ohne Token keine headers", () => {
+    expect(mcpTools([{ ...direct, token: null }])[0]).not.toHaveProperty("headers");
+  });
+
+  it("bildet never und always ab", () => {
+    expect(mcpTools([{ ...direct, confirm: "never" }])[0].require_approval).toBe("never");
+    expect(mcpTools([{ ...direct, confirm: "always" }])[0].require_approval).toBe("always");
+  });
+
+  it("Proxy-Server werden kein mcp-Tool", () => {
+    expect(mcpTools([{ ...direct, mode: "proxy" }])).toEqual([]);
+  });
+});
+
 describe("POST /api/session", () => {
-  const mk = (live: LiveClient) => createApp({ config, live, ha: { callTool: async () => null }, now: () => 0 });
+  const mk = (live: LiveClient, settings: SettingsStore = openSettingsStore(":memory:", config.settingsKey)) =>
+    createApp({ config, live, ha: { callTool: async () => null }, settings, now: () => 0 });
   const cookieFor = async (app: ReturnType<typeof mk>) => {
     const res = await app.request("/api/login", {
       method: "POST",
@@ -82,9 +147,40 @@ describe("POST /api/session", () => {
     });
     const res = await post(app, { sdp: "offer" }, await cookieFor(app));
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ sdp: "answer", id: "live_123" });
+    expect(await res.json()).toEqual({ sdp: "answer", id: "live_123", unreachable: [] });
     expect(seen!.sdp).toBe("offer");
     expect(seen!.session.model).toBe("gpt-live-1");
+  });
+
+  it("liest Zusatz und aktive Server bei jedem Start frisch aus dem Store", async () => {
+    const settings = openSettingsStore(":memory:", config.settingsKey);
+    const sessions: any[] = [];
+    const app = mk({ create: async (session) => (sessions.push(session), { id: "x", sdp: "y" }) }, settings);
+    const cookie = await cookieFor(app);
+    const srv = { url: "http://x", mode: "direct", confirm: "writes", enabled: true } as const;
+    settings.createServer({ ...srv, name: "MyPantry", description: "Vorrat" });
+    settings.createServer({ ...srv, name: "Aus", description: "Nie", enabled: false });
+    await post(app, { sdp: "o" }, cookie);
+    settings.setPrompt("Neuer Text");
+    await post(app, { sdp: "o" }, cookie);
+    expect(sessions[0].instructions).not.toContain("Neuer Text");
+    expect(sessions[1].instructions).toContain("# Hinweise des Nutzers\nNeuer Text");
+    expect(sessions[1].instructions).toContain("- MyPantry: Vorrat");
+    expect(sessions[1].instructions).not.toContain("Aus:");
+  });
+
+  it("haengt aktive Direkt-Server mit Token als mcp-Tool an, deaktivierte fehlen", async () => {
+    const settings = openSettingsStore(":memory:", config.settingsKey);
+    const sessions: any[] = [];
+    const app = mk({ create: async (session) => (sessions.push(session), { id: "x", sdp: "y" }) }, settings);
+    const srv = { url: "https://pantry.example/mcp", mode: "direct", confirm: "never", enabled: true } as const;
+    const on = settings.createServer({ ...srv, name: "An", description: "Aktiv", token: "geheim-t" });
+    settings.createServer({ ...srv, name: "Aus", description: "Nie", enabled: false });
+    await post(app, { sdp: "o" }, await cookieFor(app));
+    const mcp = sessions[0].delegation.responses.tools.filter((t: any) => t.type === "mcp");
+    expect(mcp).toEqual([
+      { type: "mcp", server_label: `m${on.id}`, server_url: srv.url, server_description: "Aktiv", headers: { Authorization: "Bearer geheim-t" }, require_approval: "never" },
+    ]);
   });
 
   it("502 ohne Upstream-Fehlertext", async () => {
@@ -98,5 +194,21 @@ describe("POST /api/session", () => {
     const text = await res.text();
     expect(text).not.toContain("sk-SECRETKEY");
     expect(JSON.parse(text).error).toBeTruthy();
+  });
+});
+
+const envKey = existsSync(".env") ? parseEnv(readFileSync(".env", "utf8")).OPENAI_API_KEY : undefined;
+if (!envKey) console.info("OPENAI_API_KEY fehlt in .env: mcp-Tool gegen den echten LiveClient übersprungen");
+
+describe.skipIf(!envKey)("echter LiveClient mit mcp-Tool", () => {
+  it("akzeptiert ein mcp-Tool in delegation.responses.tools", async () => {
+    const session = buildSessionConfig(config, {
+      promptAddition: "",
+      servers: [{ id: 1, name: "Test", url: "https://example.com/mcp", description: "Test", mode: "direct", confirm: "writes", token: null }],
+    });
+    const err = await createLiveClient(envKey!)
+      .create(session, "v=0")
+      .then(() => null, (e: unknown) => (e instanceof Error ? e.message : String(e)));
+    expect(err ?? "").not.toMatch(/tools/i);
   });
 });

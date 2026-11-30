@@ -23,11 +23,19 @@ npm run dev:web        # Vite-Dev-Server
 | `HA_CONFIRM_ENTITIES` | Kommaseparierte Entitäten, die immer Bestätigung brauchen |
 | `HA_ENTITY_ALLOWLIST` | Kommaseparierte steuerbare Entitäten (leer = alle) |
 | `LIVE_BACKEND_MODEL` | Backend-Modell für Delegation (Default `gpt-6-luna`) |
+| `SETTINGS_KEY` | 64 Hex-Zeichen (`openssl rand -hex 32`), verschlüsselt die MCP-Tokens in den Einstellungen; Pflicht. Geht der Schlüssel verloren, müssen die Tokens neu eingetragen werden |
+| `DATA_DIR` | Verzeichnis der Datenbank `assist.db` (Default `./data`; im Container das Volume `assist-data` unter `/app/data`) |
 | `PORT` | Port des Servers (Default `8080`) |
 
 ## ha-mcp
 
 `ghcr.io/homeassistant-ai/ha-mcp` im HTTP-Modus (Streamable HTTP) starten und `HA_MCP_URL` auf dessen geheime URL setzen, z. B. `http://192.168.1.10:8086/<geheimer-pfad>`. Der Home-Assistant-Token wird in ha-mcp konfiguriert, nicht in dieser App (Details im ha-mcp-Repository).
+
+## Einstellungen und eigene MCP-Server
+
+In der App (Einstellungen) lassen sich der Systemprompt und eigene MCP-Server pflegen. Sie liegen in `assist.db` im Volume `assist-data` und überleben `docker compose up --build -d`.
+
+Beispiel MyPantry: URL `https://<mypantry>/api/mcp`, Token ist der API-Key aus MyPantry → Profil.
 
 ## Bestätigungsregeln
 
@@ -51,6 +59,10 @@ docker image inspect $(docker compose images -q assist)   # keine Secrets in Env
 `.github/workflows/deploy.yml` läuft bei jedem Push auf `main` (oder manuell) auf einem self-hosted Runner mit Label `assist` auf dem Server: `git reset --hard` auf den gepushten Commit in `/home/stefan/assist`, `docker compose up --build -d`, Healthcheck im Container auf Port 8080, alte Images aufräumen. Die `.env` bleibt dabei unangetastet.
 
 Das Repo ist öffentlich und der Runner läuft im Heimnetz: Unter *Settings → Actions → General* „Require approval for all external contributors“ einstellen, damit Workflows aus Fork-PRs nie ungefragt auf dem Server laufen.
+
+### Vorschau auf dem iPhone
+
+`scripts/preview.sh` startet den Prod-Build auf Port 3215 (`PREVIEW_PORT`) mit `.env.preview` (Kopie der `.env`, `SETTINGS_KEY` neu erzeugen) und `DATA_DIR=./data-preview` und gibt eine https-URL (Cloudflare Quick-Tunnel) aus. Beenden mit `scripts/preview.sh stop`.
 
 ## Cloudflare Tunnel
 

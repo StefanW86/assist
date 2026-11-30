@@ -1,13 +1,25 @@
 import { useEffect, useState } from "react";
 import { LoginScreen } from "@/components/LoginScreen";
+import { SettingsScreen } from "@/components/settings/SettingsScreen";
 import { VoiceScreen } from "@/components/VoiceScreen";
 import { me } from "@/lib/api";
+import { useRoute } from "@/lib/route";
 
 export function App() {
   const [authed, setAuthed] = useState<boolean | null>(null);
+  const route = useRoute();
   useEffect(() => {
     me().then(setAuthed, () => setAuthed(false));
   }, []);
   if (authed === null) return null;
-  return authed ? <VoiceScreen onUnauthorized={() => setAuthed(false)} /> : <LoginScreen onLogin={() => setAuthed(true)} />;
+  if (!authed) return <LoginScreen onLogin={() => setAuthed(true)} />;
+  // VoiceScreen bleibt gemountet, damit ein laufendes Gespräch die Einstellungen überdauert
+  return (
+    <>
+      <div className="h-full" hidden={route.view !== "voice"}>
+        <VoiceScreen onUnauthorized={() => setAuthed(false)} />
+      </div>
+      {route.view !== "voice" && <SettingsScreen route={route} onUnauthorized={() => setAuthed(false)} />}
+    </>
+  );
 }

@@ -7,13 +7,72 @@ const call = (name: string, args: string, call_id = "c1") => ({
   event: { type: "response.output_item.done", item: { type: "function_call", name, arguments: args, call_id } },
 });
 
-function setup(callTool: (name: string, args: any) => Promise<unknown> = vi.fn(async () => ({ ok: true }))) {
+const approvalRequest = (args: string, id = "a1") => ({
+  type: "response.event",
+  delegation_id: "d1",
+  event: { type: "response.output_item.done", item: { type: "mcp_approval_request", id, server_label: "m5", name: "artikel_hinzufuegen", arguments: args } },
+});
+
+function setup(
+  callTool: (name: string, args: any) => Promise<unknown> = vi.fn(async () => ({ ok: true })),
+  callApproval: (req: any) => Promise<{ approve: boolean; reason?: string }> = vi.fn(async () => ({ approve: true })),
+) {
   const send = vi.fn();
   const onWorking = vi.fn();
-  return { send, callTool, onWorking, handle: createDelegationHandler(send, callTool, onWorking) };
+  return { send, callTool, callApproval, onWorking, handle: createDelegationHandler(send, callTool, onWorking, callApproval) };
 }
 
 const output = (send: ReturnType<typeof vi.fn>) => JSON.parse(send.mock.calls[0]![0].item.output);
+
+describe("createDelegationHandler: MCP-Freigaben", () => {
+  it("fragt den Server mit geparsten Feldern und sendet die Antwort plus response.create", async () => {
+    const t = setup();
+    await t.handle(approvalRequest('{"name":"Milch"}'));
+    expect(t.callApproval).toHaveBeenCalledWith({ server_label: "m5", name: "artikel_hinzufuegen", arguments: { name: "Milch" } });
+    expect(t.send.mock.calls.map((c) => c[0])).toEqual([
+      { type: "response.item.create", item: { type: "mcp_approval_response", approval_request_id: "a1", approve: true } },
+      { type: "response.create" },
+    ]);
+  });
+
+  it("reicht approve false mit reason durch", async () => {
+    const t = setup(undefined, vi.fn(async () => ({ approve: false, reason: "not_confirmed" })));
+    await t.handle(approvalRequest("{}"));
+    expect(t.send.mock.calls[0]![0].item).toEqual({ type: "mcp_approval_response", approval_request_id: "a1", approve: false, reason: "not_confirmed" });
+  });
+
+  it("ungueltiges JSON -> approve false ohne Serveraufruf", async () => {
+    const t = setup();
+    await t.handle(approvalRequest("{kaputt"));
+    expect(t.callApproval).not.toHaveBeenCalled();
+    expect(t.send.mock.calls[0]![0].item).toMatchObject({ type: "mcp_approval_response", approval_request_id: "a1", approve: false });
+    expect(t.send.mock.calls[1]![0]).toEqual({ type: "response.create" });
+  });
+
+  it("Netzfehler -> approve false", async () => {
+    const t = setup(undefined, vi.fn(async () => { throw new Error("offline"); }));
+    await t.handle(approvalRequest("{}"));
+    expect(t.send.mock.calls[0]![0].item).toMatchObject({ type: "mcp_approval_response", approve: false });
+  });
+
+  it("mit offenem Function-Call kommt response.create erst nach beiden", async () => {
+    let finishTool!: (v: unknown) => void;
+    let finishApproval!: (v: { approve: boolean }) => void;
+    const t = setup(
+      vi.fn(() => new Promise((r) => (finishTool = r))),
+      vi.fn(() => new Promise<{ approve: boolean }>((r) => (finishApproval = r))),
+    );
+    const a = t.handle(call("ha_get_state", "{}"));
+    const b = t.handle(approvalRequest("{}"));
+    await Promise.resolve();
+    finishApproval({ approve: true });
+    await b;
+    expect(t.send.mock.calls.map((c) => c[0].type)).toEqual(["response.item.create"]);
+    finishTool({ ok: true });
+    await a;
+    expect(t.send.mock.calls.map((c) => c[0].type)).toEqual(["response.item.create", "response.item.create", "response.create"]);
+  });
+});
 
 describe("createDelegationHandler", () => {
   it("runs the function call, returns its output and resumes the backend", async () => {
@@ -24,6 +83,12 @@ describe("createDelegationHandler", () => {
       { type: "response.item.create", item: { type: "function_call_output", call_id: "c1", output: '{"ok":true}' } },
       { type: "response.create" },
     ]);
+  });
+
+  it("forwards MCP proxy tools m<id>_<tool> by name", async () => {
+    const t = setup();
+    await t.handle(call("m3_artikel_hinzufuegen", '{"name":"Milch"}'));
+    expect(t.callTool).toHaveBeenCalledWith("m3_artikel_hinzufuegen", { name: "Milch" });
   });
 
   it("invalid arguments -> no callTool, error output and response.create", async () => {
@@ -41,7 +106,7 @@ describe("createDelegationHandler", () => {
     expect(t.send).toHaveBeenCalledTimes(2);
   });
 
-  it.each(["../transcript", "transcript", "toString", "__proto__"])("unknown tool %s -> no callTool, unknown_tool", async (name) => {
+  it.each(["../transcript", "transcript", "toString", "__proto__", "m3_../transcript", "foo"])("unknown tool %s -> no callTool, unknown_tool", async (name) => {
     const t = setup();
     await t.handle(call(name, "{}"));
     expect(t.callTool).not.toHaveBeenCalled();

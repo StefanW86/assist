@@ -1,3 +1,4 @@
+import { Settings, TriangleAlert } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { MicButton } from "@/components/MicButton";
 import { Subtitles } from "@/components/Subtitles";
@@ -22,6 +23,7 @@ export function VoiceScreen({ onUnauthorized }: { onUnauthorized: () => void }) 
   const [user, setUser] = useState("");
   const [assistant, setAssistant] = useState("");
   const [error, setError] = useState("");
+  const [unreachable, setUnreachable] = useState<string[]>([]);
   const [number, setNumber] = useState("");
 
   const session = useRef(0);
@@ -31,6 +33,8 @@ export function VoiceScreen({ onUnauthorized }: { onUnauthorized: () => void }) 
     audioCtx.current = null;
   };
   const reset = () => {
+    // nach einem Gespräch weg; nach gescheitertem Verbinden (live noch leer) bleibt der Hinweis neben dem Fehler stehen
+    if (live.current) setUnreachable([]);
     session.current++;
     live.current = null;
     cleanup();
@@ -53,6 +57,7 @@ export function VoiceScreen({ onUnauthorized }: { onUnauthorized: () => void }) 
     audioCtx.current = audio ?? null;
     void audio?.resume();
     setError("");
+    setUnreachable([]);
     setUser("");
     setAssistant("");
     // Events eines alten Gesprächs (z. B. dessen verzögertes „closed“) dürfen das neue nicht beenden.
@@ -79,6 +84,7 @@ export function VoiceScreen({ onUnauthorized }: { onUnauthorized: () => void }) 
         onAssistantText: (t) => mine() && setAssistant(t),
         onWorking: (w) => mine() && setWorking(w),
         onError: (msg) => mine() && setError(msg),
+        onUnreachable: (names) => mine() && setUnreachable(names),
       });
       if (!mine()) return l.close(); // während des Verbindens verworfen (Unmount)
       live.current = l;
@@ -104,9 +110,24 @@ export function VoiceScreen({ onUnauthorized }: { onUnauthorized: () => void }) 
   const active = status === "connected";
   return (
     <main className="relative flex h-full flex-col overflow-hidden pt-[env(safe-area-inset-top)] pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+      <Button
+        variant="ghost"
+        size="icon"
+        className="absolute top-[max(0.5rem,env(safe-area-inset-top))] right-2 size-11"
+        aria-label="Einstellungen"
+        onClick={() => (location.hash = "#settings")}
+      >
+        <Settings className="size-5" />
+      </Button>
       <p className="pt-5 text-center text-xs tracking-[0.3em] text-muted-foreground uppercase">
         Assist · <span className={active ? "text-[#9fd8ff]" : undefined}>{STATUS[status]}</span>
       </p>
+      {unreachable.length > 0 && (
+        <p className="mx-auto mt-3 flex items-center gap-1.5 rounded-full border border-[rgba(255,180,90,.45)] bg-[rgba(60,35,5,.55)] px-3 py-1 text-[13px] text-[#ffcf8f]">
+          <TriangleAlert className="size-3.5" aria-hidden />
+          {unreachable.join(", ")} nicht erreichbar
+        </p>
+      )}
       <div className="mt-[14vh]">
         <Waveform mode={working ? "working" : active ? "user" : "idle"} micStream={streams.mic} remoteStream={streams.remote} audio={streams.audio} />
       </div>

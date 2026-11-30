@@ -24,10 +24,28 @@ export async function me(): Promise<boolean> {
   return (await call("/api/me", "GET")).status === 204;
 }
 
-export async function postJson<T>(path: string, body: unknown): Promise<T> {
-  const res = await call(path, "POST", body);
+/** 400 mit `{ errors }`: fertige Feldtexte vom Server. */
+export class ValidationError extends Error {
+  errors: Record<string, string>;
+  constructor(errors: Record<string, string>) {
+    super("Ungültige Eingabe");
+    this.errors = errors;
+  }
+}
+
+async function request<T>(path: string, method: string, body?: unknown): Promise<T> {
+  const res = await call(path, method, body);
   if (res.status === 401) throw new UnauthorizedError();
+  if (res.status === 400) {
+    const body = await res.json().catch(() => null);
+    if (body?.errors) throw new ValidationError(body.errors);
+  }
   if (!res.ok) throw new Error(`Anfrage fehlgeschlagen (${res.status})`);
   if (res.status === 204) return undefined as T; // z. B. /api/transcript: kein Body, res.json() wuerde werfen
   return (await res.json()) as T;
 }
+
+export const getJson = <T>(path: string) => request<T>(path, "GET");
+export const postJson = <T>(path: string, body: unknown) => request<T>(path, "POST", body);
+export const putJson = <T>(path: string, body: unknown) => request<T>(path, "PUT", body);
+export const deleteJson = (path: string) => request<void>(path, "DELETE");

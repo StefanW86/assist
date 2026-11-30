@@ -1,14 +1,16 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "./app.ts";
 import type { Config } from "./config.ts";
+import { phoneSessionConfig } from "./phone.ts";
+import { openSettingsStore } from "./settings/store.ts";
 
 const phone = { twilioSid: "ACx", twilioToken: "tok", twilioFrom: "+4930123456", openaiProjectId: "proj_1", webhookSecret: "whsec" };
 const mk = (withPhone: boolean) => {
   const config: Config = {
     openaiApiKey: "k", appPassword: "geheim", sessionSecret: "s".repeat(32), haMcpUrl: "http://ha",
-    haConfirmEntities: [], haEntityAllowlist: null, liveBackendModel: "m", port: 8080, phone: withPhone ? phone : undefined,
+    haConfirmEntities: [], haEntityAllowlist: null, liveBackendModel: "m", port: 8080, settingsKey: "ab".repeat(32), dataDir: "./data", phone: withPhone ? phone : undefined,
   };
-  return createApp({ config, live: { create: async () => ({ id: "x", sdp: "y" }) }, ha: { callTool: async () => null }, now: () => 0 });
+  return createApp({ config, live: { create: async () => ({ id: "x", sdp: "y" }) }, ha: { callTool: async () => null }, settings: undefined as never, now: () => 0 });
 };
 const call = async (app: ReturnType<typeof mk>, body: unknown) => {
   const login = await app.request("/api/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ password: "geheim" }) });
@@ -47,5 +49,42 @@ describe("POST /api/call", () => {
 describe("POST /webhooks/openai", () => {
   it("400 bei ungueltiger Signatur", async () => {
     expect((await mk(true).request("/webhooks/openai", { method: "POST", body: "{}" })).status).toBe(400);
+  });
+});
+
+describe("phoneSessionConfig", () => {
+  it("nennt nur Direkt-Server ohne confirm=always und enthaelt den Zusatz", () => {
+    const settings = openSettingsStore(":memory:", "ab".repeat(32));
+    const s = (name: string, mode: "proxy" | "direct", confirm: "never" | "writes" | "always") =>
+      settings.createServer({ name, url: "http://x", description: `${name}-Text`, mode, confirm, enabled: true });
+    s("Proxy", "proxy", "writes");
+    s("Immer", "direct", "always");
+    s("Direkt", "direct", "writes");
+    settings.setPrompt("Ich heiße Stefan.");
+    const config = { liveBackendModel: "m" } as Config;
+    const session = phoneSessionConfig(config, settings) as any;
+    expect(session.instructions).toContain("- Direkt: Direkt-Text");
+    expect(session.instructions).not.toContain("Proxy:");
+    expect(session.instructions).not.toContain("Immer:");
+    expect(session.instructions.endsWith("# Hinweise des Nutzers\nIch heiße Stefan.")).toBe(true);
+    expect(session.delegation.responses.instructions).toContain("- Direkt: Direkt-Text");
+    expect(session.delegation.responses.tools.some((t: any) => t.type === "function")).toBe(false);
+  });
+
+  it("Direkt-Server am Telefon: writes nur lesend ohne Freigabe, never ohne Freigabe, always fehlt", () => {
+    const settings = openSettingsStore(":memory:", "ab".repeat(32));
+    const s = (name: string, confirm: "never" | "writes" | "always") =>
+      settings.createServer({ name, url: `https://${name}.example/mcp`, description: name, mode: "direct", confirm, enabled: true });
+    const w = s("w", "writes");
+    const n = s("n", "never");
+    s("a", "always");
+    const tools = (phoneSessionConfig({ liveBackendModel: "m" } as Config, settings) as any).delegation.responses.tools;
+    expect(tools.some((t: any) => t.type === "function")).toBe(false);
+    const mcp = tools.filter((t: any) => t.type === "mcp");
+    expect(mcp.map((t: any) => t.server_label).sort()).toEqual([`m${w.id}`, `m${n.id}`]);
+    const byLabel = (id: number) => mcp.find((t: any) => t.server_label === `m${id}`);
+    expect(byLabel(w.id)).toMatchObject({ allowed_tools: { read_only: true }, require_approval: "never" });
+    expect(byLabel(n.id).require_approval).toBe("never");
+    expect(byLabel(n.id)).not.toHaveProperty("allowed_tools");
   });
 });

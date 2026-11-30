@@ -1,10 +1,12 @@
 import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { serve } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { createApp } from "./app.ts";
 import { loadConfig } from "./config.ts";
-import { createHaClient } from "./ha/client.ts";
+import { createMcpClient } from "./mcp/client.ts";
 import { createLiveClient } from "./live.ts";
+import { openSettingsStore } from "./settings/store.ts";
 
 if (existsSync(".env")) process.loadEnvFile();
 
@@ -12,7 +14,8 @@ const config = loadConfig(process.env);
 const app = createApp({
   config,
   live: createLiveClient(config.openaiApiKey),
-  ha: createHaClient(config.haMcpUrl, config.haToken),
+  ha: createMcpClient(config.haMcpUrl, config.haToken),
+  settings: openSettingsStore(join(config.dataDir, "assist.db"), config.settingsKey),
 });
 
 // Static frontend from dist/ (relative to cwd); SPA fallback for every non-API GET.
