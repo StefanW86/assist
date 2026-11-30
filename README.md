@@ -56,9 +56,7 @@ docker image inspect $(docker compose images -q assist)   # keine Secrets in Env
 
 ### Automatisches Deployment
 
-`.github/workflows/deploy.yml` läuft bei jedem Push auf `main` (oder manuell) auf einem self-hosted Runner mit Label `assist` auf dem Server: `git reset --hard` auf den gepushten Commit in `/home/stefan/assist`, `docker compose up --build -d`, Healthcheck im Container auf Port 8080, alte Images aufräumen. Die `.env` bleibt dabei unangetastet.
-
-Das Repo ist öffentlich und der Runner läuft im Heimnetz: Unter *Settings → Actions → General* „Require approval for all external contributors“ einstellen, damit Workflows aus Fork-PRs nie ungefragt auf dem Server laufen.
+`.github/workflows/ci.yml` läuft bei jedem Push auf `main`: Typecheck und Unit-Tests auf GitHub, danach ein `repository_dispatch` an `swdhomelab/deploy` (Secret `DEPLOY_DISPATCH_TOKEN`). Der Org-Runner führt dort `deploy.sh` aus: `git reset --hard` auf den Commit in `/home/stefan/assist`, `docker compose build --pull assist`, `docker compose up -d`. `.env` und das Volume `assist-data` bleiben unangetastet. Deploys beobachten: `gh run list -R swdhomelab/deploy`.
 
 ### Vorschau auf dem iPhone
 

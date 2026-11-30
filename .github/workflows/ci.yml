@@ -1,0 +1,37 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npx vitest run
+
+  deploy:
+    needs: test
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    # Das Deployment läuft auf dem Runner der Organisation swdhomelab
+    # (Repo swdhomelab/deploy). Hier wird es nur angestoßen.
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy auf dem Org-Runner auslösen
+        env:
+          TOKEN: ${{ secrets.DEPLOY_DISPATCH_TOKEN }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          curl --fail-with-body -sS -X POST \
+            -H "Authorization: Bearer $TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            https://api.github.com/repos/swdhomelab/deploy/dispatches \
+            -d "{\"event_type\":\"deploy\",\"client_payload\":{\"repo\":\"$REPO\",\"sha\":\"$SHA\"}}"
