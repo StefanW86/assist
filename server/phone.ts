@@ -13,11 +13,19 @@ const HEADER = "x-assist";
 // Marker im SIP-Header: ohne ihn koennte jeder, der die Projekt-ID kennt, die SIP-Adresse anrufen
 const marker = (secret: string) => createHmac("sha256", secret).update("sip-call").digest("hex").slice(0, 32);
 
-/** Session für Anrufe: nur Direkt-Server ohne confirm=always (Proxy und Rückfragen brauchen den Browser); keine Function-Tools. */
+/**
+ * Session für Anrufe: nur Direkt-Server ohne confirm=always (Proxy und Rückfragen brauchen den Browser); keine Function-Tools.
+ * Bei confirm=writes nur lesende Tools, damit keine Freigabe nötig ist.
+ */
 export function phoneSessionConfig(config: Config, settings: SettingsStore): object {
-  const servers = settings.listServers().filter((s) => s.enabled && s.mode === "direct" && s.confirm !== "always");
+  const servers = settings
+    .listServers()
+    .filter((s) => s.enabled && s.mode === "direct" && s.confirm !== "always")
+    .map((s) => ({ ...s, token: settings.getServerSecret(s.id) }));
   const s = buildSessionConfig(config, { promptAddition: settings.getPrompt(), servers }) as any;
-  s.delegation.responses.tools = s.delegation.responses.tools.filter((t: any) => t.type !== "function");
+  s.delegation.responses.tools = s.delegation.responses.tools
+    .filter((t: any) => t.type !== "function")
+    .map((t: any) => (t.type === "mcp" && t.require_approval !== "never" ? { ...t, allowed_tools: { read_only: true }, require_approval: "never" } : t));
   return s;
 }
 

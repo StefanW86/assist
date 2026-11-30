@@ -81,9 +81,10 @@ describe("phoneSessionConfig", () => {
     const tools = (phoneSessionConfig({ liveBackendModel: "m" } as Config, settings) as any).delegation.responses.tools;
     expect(tools.some((t: any) => t.type === "function")).toBe(false);
     const mcp = tools.filter((t: any) => t.type === "mcp");
-    expect(mcp.map((t: any) => t.server_label)).toEqual([`m${w.id}`, `m${n.id}`]);
-    expect(mcp[0]).toMatchObject({ allowed_tools: { read_only: true }, require_approval: "never" });
-    expect(mcp[1].require_approval).toBe("never");
-    expect(mcp[1]).not.toHaveProperty("allowed_tools");
+    expect(mcp.map((t: any) => t.server_label).sort()).toEqual([`m${w.id}`, `m${n.id}`]);
+    const byLabel = (id: number) => mcp.find((t: any) => t.server_label === `m${id}`);
+    expect(byLabel(w.id)).toMatchObject({ allowed_tools: { read_only: true }, require_approval: "never" });
+    expect(byLabel(n.id).require_approval).toBe("never");
+    expect(byLabel(n.id)).not.toHaveProperty("allowed_tools");
   });
 });

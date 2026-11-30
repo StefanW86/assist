@@ -3,6 +3,7 @@
 // Ende mit session.close und erst nach session.closed die Verbindung schliessen.
 import { postJson } from "./api.ts";
 import {
+  type ApprovalResult,
   createDelegationHandler,
   createTranscript,
   DELEGATION_CREATED,
@@ -75,14 +76,17 @@ export async function connectLive(ev: LiveEvents): Promise<{ close(): void; micS
       if (final) posting = posting.then(() => postJson("/api/transcript", { text })).catch((e) => ev.onError(errMsg(e)));
     });
     const assistant = createTranscript(OUTPUT_TRANSCRIPT_DELTA, [INPUT_TRANSCRIPT_DELTA, SESSION_CLOSED], ev.onAssistantText);
+    // ein "Ja" muss beim Server sein, bevor confirm_action bzw. eine Freigabe geprueft wird
+    const afterTranscript = async <T>(path: string, body: unknown) => {
+      user.end();
+      await posting;
+      return postJson<T>(path, body);
+    };
     const delegation = createDelegationHandler(
       send,
-      async (name, args) => {
-        user.end();
-        await posting; // ein "Ja" muss beim Server sein, bevor confirm_action laeuft
-        return postJson(toolPath(name)!, args);
-      },
+      (name, args) => afterTranscript(toolPath(name)!, args),
       ev.onWorking,
+      (req) => afterTranscript<ApprovalResult>("/api/mcp/approval", req),
     );
 
     dc.onmessage = (m) => {
