@@ -124,3 +124,48 @@ test("Select öffnet als dunkles Popover, Option per Tap", async ({ page, isMobi
   await option.tap();
   await expect(select).toContainText("Nie");
 });
+
+const saveForm = (page: Page) => page.locator("form").getByRole("button", { name: "Speichern", exact: true }).click();
+const isEnabled = async (page: Page, id: number) => (await (await page.request.get("/api/settings")).json()).servers.find((s: { id: number }) => s.id === id).enabled;
+
+test("Aktiv in der Liste umgeschaltet: Speichern und Verwerfen im Formular behalten den Stand", async ({ page, isMobile }) => {
+  test.skip(isMobile, "nur desktop");
+  const server = await createServer(page, track(`E2E ${rand()}`));
+  await openServer(page, server.name);
+  await page.getByRole("switch", { name: `${server.name} aktiv` }).click();
+  await expect(page.getByRole("switch", { name: "Aktiv", exact: true })).not.toBeChecked();
+  await page.getByRole("button", { name: "Verwerfen" }).click();
+  await expect(page.getByRole("switch", { name: "Aktiv", exact: true })).not.toBeChecked();
+  await saveForm(page);
+  await expect(page.getByRole("button", { name: "Speichern", exact: true })).toBeEnabled();
+  expect(await isEnabled(page, server.id)).toBe(false);
+  await expect(page.getByRole("switch", { name: `${server.name} aktiv` })).not.toBeChecked();
+});
+
+test("Token ersetzen: nach dem Speichern steht wieder „Gesetzt“", async ({ page, isMobile }) => {
+  test.skip(isMobile, "nur desktop");
+  const server = await createServer(page, track(`E2E ${rand()}`));
+  await openServer(page, server.name);
+  await page.getByRole("button", { name: "Ersetzen" }).click();
+  await page.getByLabel("Bearer-Token (optional)").fill("neuer-token");
+  await saveForm(page);
+  await expect(page.getByText("Gesetzt", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("Bearer-Token (optional)")).toHaveCount(0);
+});
+
+test("Kopfzeile: iPhone zeigt Servername und Aktiv-Switch, Desktop den Switch im Panel", async ({ page, isMobile }) => {
+  const server = await createServer(page, track(`E2E ${rand()}`));
+  await openServer(page, server.name);
+  const header = page.getByRole("banner");
+  const sw = page.getByRole("switch", { name: "Aktiv", exact: true });
+  await expect(sw).toBeVisible();
+  if (isMobile) {
+    await expect(header.getByRole("heading", { name: server.name })).toBeVisible();
+    await expect(header.getByRole("switch", { name: "Aktiv", exact: true })).toBeVisible();
+    await header.getByRole("switch", { name: "Aktiv", exact: true }).click();
+    await expect.poll(() => isEnabled(page, server.id)).toBe(false);
+  } else {
+    await expect(header.getByRole("heading", { name: "Einstellungen" })).toBeVisible();
+    await expect(header.getByRole("switch")).toHaveCount(0);
+  }
+});
