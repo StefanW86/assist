@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { createApp } from "./app.ts";
 import type { Config } from "./config.ts";
 import { buildSessionConfig, type LiveClient } from "./live.ts";
+import { BACKEND_PROMPT, VOICE_PROMPT } from "./prompt.ts";
+import { openSettingsStore, type SettingsStore } from "./settings/store.ts";
 
 const config: Config = {
   openaiApiKey: "sk-SECRETKEY",
@@ -47,8 +49,35 @@ describe("buildSessionConfig", () => {
   });
 });
 
+describe("buildSessionConfig mit Zusatz und Diensten", () => {
+  const pantry = { name: "MyPantry", description: "Einkaufslisten, Vorrat, Rezepte" };
+
+  it("ohne Zusatz und Server sind die Prompts unveraendert", () => {
+    const s = buildSessionConfig(config, { promptAddition: "  ", servers: [] }) as any;
+    expect(s.instructions).toBe(VOICE_PROMPT);
+    expect(s.delegation.responses.instructions).toBe(BACKEND_PROMPT);
+  });
+
+  it("haengt den getrimmten Zusatz ans Ende beider Prompts", () => {
+    const s = buildSessionConfig(config, { promptAddition: " Ich heiße Stefan.\n", servers: [] }) as any;
+    expect(s.instructions).toBe(`${VOICE_PROMPT}\n\n# Hinweise des Nutzers\nIch heiße Stefan.`);
+    expect(s.delegation.responses.instructions).toBe(`${BACKEND_PROMPT}\n\n# Hinweise des Nutzers\nIch heiße Stefan.`);
+  });
+
+  it("listet Dienste vor den Hinweisen des Nutzers", () => {
+    const s = buildSessionConfig(config, { promptAddition: "Hallo", servers: [pantry] }) as any;
+    for (const text of [s.instructions, s.delegation.responses.instructions]) {
+      expect(text).toContain("# Weitere Dienste\n- MyPantry: Einkaufslisten, Vorrat, Rezepte");
+      expect(text.indexOf("# Weitere Dienste")).toBeLessThan(text.indexOf("# Hinweise des Nutzers"));
+    }
+    expect(s.instructions).toContain("Delegiere an das Backend, wenn der Nutzer etwas aus diesen Diensten wissen oder ändern möchte.");
+    expect(s.delegation.responses.instructions).toContain('Antwortet ein Werkzeug mit status "confirmation_required"');
+  });
+});
+
 describe("POST /api/session", () => {
-  const mk = (live: LiveClient) => createApp({ config, live, ha: { callTool: async () => null }, settings: undefined as never, now: () => 0 });
+  const mk = (live: LiveClient, settings: SettingsStore = openSettingsStore(":memory:", config.settingsKey)) =>
+    createApp({ config, live, ha: { callTool: async () => null }, settings, now: () => 0 });
   const cookieFor = async (app: ReturnType<typeof mk>) => {
     const res = await app.request("/api/login", {
       method: "POST",
@@ -87,6 +116,23 @@ describe("POST /api/session", () => {
     expect(await res.json()).toEqual({ sdp: "answer", id: "live_123" });
     expect(seen!.sdp).toBe("offer");
     expect(seen!.session.model).toBe("gpt-live-1");
+  });
+
+  it("liest Zusatz und aktive Server bei jedem Start frisch aus dem Store", async () => {
+    const settings = openSettingsStore(":memory:", config.settingsKey);
+    const sessions: any[] = [];
+    const app = mk({ create: async (session) => (sessions.push(session), { id: "x", sdp: "y" }) }, settings);
+    const cookie = await cookieFor(app);
+    const srv = { url: "http://x", mode: "proxy", confirm: "writes", enabled: true } as const;
+    settings.createServer({ ...srv, name: "MyPantry", description: "Vorrat" });
+    settings.createServer({ ...srv, name: "Aus", description: "Nie", enabled: false });
+    await post(app, { sdp: "o" }, cookie);
+    settings.setPrompt("Neuer Text");
+    await post(app, { sdp: "o" }, cookie);
+    expect(sessions[0].instructions).not.toContain("Neuer Text");
+    expect(sessions[1].instructions).toContain("# Hinweise des Nutzers\nNeuer Text");
+    expect(sessions[1].instructions).toContain("- MyPantry: Vorrat");
+    expect(sessions[1].instructions).not.toContain("Aus:");
   });
 
   it("502 ohne Upstream-Fehlertext", async () => {

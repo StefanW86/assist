@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "./app.ts";
 import type { Config } from "./config.ts";
+import { phoneSessionConfig } from "./phone.ts";
+import { openSettingsStore } from "./settings/store.ts";
 
 const phone = { twilioSid: "ACx", twilioToken: "tok", twilioFrom: "+4930123456", openaiProjectId: "proj_1", webhookSecret: "whsec" };
 const mk = (withPhone: boolean) => {
@@ -47,5 +49,25 @@ describe("POST /api/call", () => {
 describe("POST /webhooks/openai", () => {
   it("400 bei ungueltiger Signatur", async () => {
     expect((await mk(true).request("/webhooks/openai", { method: "POST", body: "{}" })).status).toBe(400);
+  });
+});
+
+describe("phoneSessionConfig", () => {
+  it("nennt nur Direkt-Server ohne confirm=always und enthaelt den Zusatz", () => {
+    const settings = openSettingsStore(":memory:", "ab".repeat(32));
+    const s = (name: string, mode: "proxy" | "direct", confirm: "never" | "writes" | "always") =>
+      settings.createServer({ name, url: "http://x", description: `${name}-Text`, mode, confirm, enabled: true });
+    s("Proxy", "proxy", "writes");
+    s("Immer", "direct", "always");
+    s("Direkt", "direct", "writes");
+    settings.setPrompt("Ich heiße Stefan.");
+    const config = { liveBackendModel: "m" } as Config;
+    const session = phoneSessionConfig(config, settings) as any;
+    expect(session.instructions).toContain("- Direkt: Direkt-Text");
+    expect(session.instructions).not.toContain("Proxy:");
+    expect(session.instructions).not.toContain("Immer:");
+    expect(session.instructions.endsWith("# Hinweise des Nutzers\nIch heiße Stefan.")).toBe(true);
+    expect(session.delegation.responses.instructions).toContain("- Direkt: Direkt-Text");
+    expect(session.delegation.responses.tools.some((t: any) => t.type === "function")).toBe(false);
   });
 });
