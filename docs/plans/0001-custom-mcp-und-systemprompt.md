@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-11-30
+- **Design:** https://claude.ai/artifact/SrxJBkA4H26Nc8keFyQhhv#page-p0001 (freigegeben 2026-11-30)
 
 ## Intent
 Assist soll neben Home Assistant weitere MCP-Server nutzen, zuerst MyPantry (Einkaufsliste, Vorrat, Rezepte, Wochenplan). Dafür kommt ein Einstellungsmenü in die App: eigene MCP-Server verwalten und einen Systemprompt-Zusatz hinterlegen, ohne `.env` oder Code anzufassen. Nutzer ist der einzelne App-Nutzer (Login per `APP_PASSWORD`).
