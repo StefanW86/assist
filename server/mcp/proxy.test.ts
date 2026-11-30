@@ -119,7 +119,8 @@ describe("haengende MCP-Server", () => {
     expect(took).toBeLessThan(4500);
 
     // gleicher Port antwortet jetzt; die haengende Verbindung bleibt offen
-    await new Promise((r) => hanging.close(r));
+    hanging.close(); // wartet auf offene Sockets, daher nicht abwarten
+    await new Promise((r) => setImmediate(r));
     const revived = await startMcpFixture(port);
     try {
       expect((await s.session()).unreachable).toEqual([]);

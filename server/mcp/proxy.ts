@@ -4,7 +4,8 @@ import { type Tool, toolHandler } from "../ha/routes.ts";
 import type { ServerView, SettingsStore } from "../settings/store.ts";
 import { createMcpClient, type McpClient, type McpTool } from "./client.ts";
 
-const LIST_TIMEOUT_MS = 3000;
+const CONNECT_TIMEOUT_MS = 3000;
+const CALL_TIMEOUT_MS = 15000;
 const TOOL_NAME = /^[A-Za-z0-9_-]+$/;
 const MAX_NAME = 64; // OpenAI limit for function names
 
@@ -26,7 +27,7 @@ export function createMcpProxy(settings: SettingsStore, store: ConfirmationStore
     let e = cache.get(s.id);
     if (e?.updatedAt !== updatedAt) {
       void e?.client.close();
-      e = { updatedAt, client: createMcpClient(s.url, settings.getServerSecret(s.id) ?? undefined) };
+      e = { updatedAt, client: createMcpClient(s.url, settings.getServerSecret(s.id) ?? undefined, { timeoutMs: CONNECT_TIMEOUT_MS, callTimeoutMs: CALL_TIMEOUT_MS }) };
       cache.set(s.id, e);
     }
     return e;
@@ -34,14 +35,8 @@ export function createMcpProxy(settings: SettingsStore, store: ConfirmationStore
 
   async function listTools(s: ServerView): Promise<McpTool[]> {
     const e = entry(s);
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const timeout = new Promise<never>((_, reject) => (timer = setTimeout(() => reject(new Error("timeout")), LIST_TIMEOUT_MS)));
-    try {
-      e.tools = await Promise.race([e.client.listTools(), timeout]);
-      return e.tools;
-    } finally {
-      clearTimeout(timer);
-    }
+    e.tools = await e.client.listTools();
+    return e.tools;
   }
 
   async function loadSession() {

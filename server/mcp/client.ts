@@ -14,8 +14,8 @@ export interface McpClient {
   close(): Promise<void>;
 }
 
-/** timeoutMs begrenzt Verbindungsaufbau und jede Anfrage (sonst gilt der SDK-Standard von 60 s). */
-export function createMcpClient(url: string, token?: string, opts: { timeoutMs?: number } = {}): McpClient {
+/** timeoutMs begrenzt Verbindungsaufbau und jede Anfrage (sonst gilt der SDK-Standard von 60 s), callTimeoutMs nur Tool-Aufrufe. */
+export function createMcpClient(url: string, token?: string, opts: { timeoutMs?: number; callTimeoutMs?: number } = {}): McpClient {
   let conn: Promise<Client> | undefined;
   const reqOpts = { timeout: opts.timeoutMs };
   const connect = async () => {
@@ -39,7 +39,7 @@ export function createMcpClient(url: string, token?: string, opts: { timeoutMs?:
 
   return {
     async callTool(name, args) {
-      const res = await run((c) => c.callTool({ name, arguments: args }, undefined, reqOpts));
+      const res = await run((c) => c.callTool({ name, arguments: args }, undefined, { timeout: opts.callTimeoutMs ?? opts.timeoutMs }));
       const content = (res.content ?? []) as { type: string; text?: string }[];
       const text = content.filter((p) => p.type === "text").map((p) => p.text).join("");
       if (res.isError) throw new Error(text || "ha_error");
