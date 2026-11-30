@@ -1,5 +1,6 @@
 import { existsSync, mkdtempSync, readFileSync } from "node:fs";
-import { createServer, type AddressInfo } from "node:net";
+import { createServer as createHttpServer } from "node:http";
+import { createServer, type AddressInfo, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseEnv } from "node:util";
@@ -100,6 +101,64 @@ describe("Proxy-Tools in der Session", () => {
     expect(session.instructions).not.toContain("- Tot:");
     expect(session.delegation.responses.instructions).not.toContain("- Tot:");
   });
+});
+
+describe("haengende MCP-Server", () => {
+  it("bricht den Aufbau nach 3 s ab und baut beim naechsten Gespraech neu auf", async () => {
+    const s = await setup();
+    const sockets: Socket[] = [];
+    const hanging = createServer((socket) => sockets.push(socket));
+    await new Promise<void>((r) => hanging.listen(0, "127.0.0.1", r));
+    const { port } = hanging.address() as AddressInfo;
+    s.settings.updateServer(s.pantry.id, { ...s.pantryData, url: `http://127.0.0.1:${port}/mcp` });
+
+    const start = Date.now();
+    expect((await s.session()).unreachable).toEqual(["MyPantry"]);
+    const took = Date.now() - start;
+    expect(took).toBeGreaterThanOrEqual(2900);
+    expect(took).toBeLessThan(4500);
+
+    // gleicher Port antwortet jetzt; die haengende Verbindung bleibt offen
+    await new Promise((r) => hanging.close(r));
+    const revived = await startMcpFixture(port);
+    try {
+      expect((await s.session()).unreachable).toEqual([]);
+    } finally {
+      sockets.forEach((x) => x.destroy());
+      await revived.close();
+    }
+  }, 15000);
+
+  it("callTool bricht nach 15 s mit error ab", async () => {
+    const s = await setup();
+    const rpc = (res: import("node:http").ServerResponse, id: unknown, result: unknown) =>
+      res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ jsonrpc: "2.0", id, result }));
+    const slow = createHttpServer((req, res) => {
+      let body = "";
+      req.on("data", (d) => (body += d));
+      req.on("end", () => {
+        const m = JSON.parse(body || "{}");
+        if (m.method === "initialize") return rpc(res, m.id, { protocolVersion: m.params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: "slow", version: "1" } });
+        if (m.method === "tools/list") return rpc(res, m.id, { tools: [{ name: "langsam", inputSchema: { type: "object" }, annotations: { readOnlyHint: true } }] });
+        if (m.method === "tools/call") return; // antwortet nie
+        res.writeHead(202).end();
+      });
+    });
+    await new Promise<void>((r) => slow.listen(0, "127.0.0.1", r));
+    const { port } = slow.address() as AddressInfo;
+    s.settings.updateServer(s.pantry.id, { ...s.pantryData, url: `http://127.0.0.1:${port}/mcp` });
+    try {
+      await s.session();
+      const start = Date.now();
+      const res = await s.mcp(`m${s.pantry.id}_langsam`);
+      expect(res).toEqual({ error: expect.any(String) });
+      expect(Date.now() - start).toBeGreaterThanOrEqual(14900);
+      expect(Date.now() - start).toBeLessThan(16500);
+    } finally {
+      slow.closeAllConnections();
+      await new Promise((r) => slow.close(r));
+    }
+  }, 25000);
 });
 
 describe("POST /api/mcp/tools/:name", () => {
