@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createApp } from "../app.ts";
 import type { Config } from "../config.ts";
-import type { HaClient } from "./client.ts";
+import type { McpClient } from "../mcp/client.ts";
 
 const base: Config = {
   openaiApiKey: "k",
@@ -26,7 +26,7 @@ const STATES: Record<string, unknown> = {
 
 function fakeHa(opts: { throws?: boolean } = {}) {
   const calls: { name: string; args: Record<string, unknown> }[] = [];
-  const ha: HaClient = {
+  const ha: Pick<McpClient, "callTool"> = {
     async callTool(name, args) {
       calls.push({ name, args });
       if (opts.throws) throw new Error("ha down");

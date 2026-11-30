@@ -1,4 +1,4 @@
-import { createServer, type AddressInfo, type Server } from "node:net";
+import { createServer, type AddressInfo, type Server, type Socket } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { startMcpFixture } from "../../e2e/fixtures/mcp-server.ts";
 import { testConnection } from "./test-connection.ts";
@@ -35,11 +35,12 @@ describe("testConnection", () => {
   });
 
   it("meldet einen Server ohne Antwort als Timeout", async () => {
-    const silent: Server = createServer(() => {});
+    const sockets: Socket[] = [];
+    const silent: Server = createServer((socket) => sockets.push(socket));
     await new Promise<void>((r) => silent.listen(0, "127.0.0.1", r));
     const { port } = silent.address() as AddressInfo;
     const res = await testConnection(`http://127.0.0.1:${port}/mcp`, undefined, 200);
-    silent.closeAllConnections?.();
+    sockets.forEach((x) => x.destroy());
     await new Promise((r) => silent.close(r));
     expect(res).toEqual({ ok: false, error: "Keine Antwort innerhalb von 5 s." });
   });

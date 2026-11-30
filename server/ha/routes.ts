@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import type { Config } from "../config.ts";
-import type { HaClient } from "./client.ts";
+import type { McpClient } from "../mcp/client.ts";
 import { needsConfirmation, type ConfirmationStore, type PendingAction } from "./guard.ts";
 
 type Args = Record<string, unknown>;
@@ -22,7 +22,7 @@ function entityId(v: unknown): string {
   return str(v, "entity_id");
 }
 
-export function haRoutes(ha: HaClient, config: Config, store: ConfirmationStore): Hono {
+export function haRoutes(ha: Pick<McpClient, "callTool">, config: Config, store: ConfirmationStore): Hono {
   const allowed = (id: string) => !config.haEntityAllowlist || config.haEntityAllowlist.includes(id);
 
   async function getState(id: string): Promise<EntityRecord> {

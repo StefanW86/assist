@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { ConnectionTest } from "@/components/settings/ConnectionTest";
 import { DeleteServerDialog } from "@/components/settings/DeleteServerDialog";
 import { TokenField } from "@/components/settings/TokenField";
 import { Button } from "@/components/ui/button";
@@ -148,6 +149,8 @@ export function ServerForm({
           </SelectContent>
         </Select>
       </Field>
+
+      <ConnectionTest url={form.url} token={token} id={server?.id} confirm={form.confirm} onUnauthorized={onUnauthorized} />
 
       {failed && (
         <p role="alert" className="text-sm text-[#ff8f9a]">

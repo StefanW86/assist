@@ -31,3 +31,8 @@ export const saveServer = (id: number | "new", input: ServerInput) => {
   return id === "new" ? postJson<ServerView>("/api/settings/servers", body) : putJson<ServerView>(`/api/settings/servers/${id}`, body);
 };
 export const deleteServer = (id: number) => deleteJson(`/api/settings/servers/${id}`);
+
+export type TestResult = { ok: true; tools: { name: string; readOnly: boolean }[] } | { ok: false; error: string };
+
+/** token: String = dieser Token; sonst gespeicherter Token der `id` (falls vorhanden). */
+export const testServer = (body: { url: string; token?: string; id?: number }) => postJson<TestResult>("/api/settings/servers/test", body);

@@ -24,7 +24,9 @@ for (const [net, prefix] of [["10.0.0.0", 8], ["172.16.0.0", 12], ["192.168.0.0"
 PRIVATE.addSubnet("::1", 128, "ipv6");
 PRIVATE.addSubnet("fc00::", 7, "ipv6");
 
-function parseHttpUrl(v: unknown): URL | null {
+export const URL_ERROR = "Bitte eine gültige http(s)-Adresse angeben.";
+
+export function parseHttpUrl(v: unknown): URL | null {
   if (typeof v !== "string") return null;
   try {
     const url = new URL(v.trim());
@@ -56,7 +58,7 @@ export function validateServer(
   else if (otherNames.some((n) => n.toLowerCase() === name.toLowerCase()))
     errors.name = "Es gibt schon einen Server mit diesem Namen.";
   const url = parseHttpUrl(b.url);
-  if (!url) errors.url = "Bitte eine gültige http(s)-Adresse angeben.";
+  if (!url) errors.url = URL_ERROR;
   const description = text(b.description);
   if (!description || description.length > 300) errors.description = "Bitte beschreiben, wofür der Server da ist.";
   const token = b.token;

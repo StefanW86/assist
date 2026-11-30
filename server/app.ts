@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { authRoutes, requireAuth } from "./auth.ts";
 import type { Config } from "./config.ts";
-import type { HaClient } from "./ha/client.ts";
+import type { McpClient } from "./mcp/client.ts";
 import { ConfirmationStore } from "./ha/guard.ts";
 import { haRoutes } from "./ha/routes.ts";
 import { buildSessionConfig, type LiveClient } from "./live.ts";
@@ -10,7 +10,7 @@ import { callRoutes } from "./phone.ts";
 import { settingsRoutes } from "./settings/routes.ts";
 import type { SettingsStore } from "./settings/store.ts";
 
-export type AppDeps = { config: Config; live: LiveClient; ha: HaClient; settings: SettingsStore; now?: () => number };
+export type AppDeps = { config: Config; live: LiveClient; ha: Pick<McpClient, "callTool">; settings: SettingsStore; now?: () => number };
 
 export function createApp(deps: AppDeps): Hono {
   const now = deps.now ?? Date.now;

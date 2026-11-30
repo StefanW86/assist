@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import type { SettingsStore } from "./store.ts";
-import { validatePrompt, validateServer } from "./validate.ts";
+import { testConnection } from "../mcp/test-connection.ts";
+import { parseHttpUrl, URL_ERROR, validatePrompt, validateServer } from "./validate.ts";
 
 export function settingsRoutes(store: SettingsStore): Hono {
   const r = new Hono();
@@ -20,6 +21,14 @@ export function settingsRoutes(store: SettingsStore): Hono {
     const res = validateServer(await c.req.json().catch(() => null), otherNames());
     if (!res.ok) return c.json({ errors: res.errors }, 400);
     return c.json(store.createServer(res.value), 201);
+  });
+
+  r.post("/settings/servers/test", async (c) => {
+    const body = await c.req.json().catch(() => null);
+    const url = parseHttpUrl(body?.url);
+    if (!url) return c.json({ errors: { url: URL_ERROR } }, 400);
+    const token = typeof body.token === "string" && body.token ? body.token : store.getServerSecret(Number(body.id)) ?? undefined;
+    return c.json(await testConnection(url.href, token));
   });
 
   r.put("/settings/servers/:id", async (c) => {
