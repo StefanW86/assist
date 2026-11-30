@@ -70,4 +70,20 @@ describe("phoneSessionConfig", () => {
     expect(session.delegation.responses.instructions).toContain("- Direkt: Direkt-Text");
     expect(session.delegation.responses.tools.some((t: any) => t.type === "function")).toBe(false);
   });
+
+  it("Direkt-Server am Telefon: writes nur lesend ohne Freigabe, never ohne Freigabe, always fehlt", () => {
+    const settings = openSettingsStore(":memory:", "ab".repeat(32));
+    const s = (name: string, confirm: "never" | "writes" | "always") =>
+      settings.createServer({ name, url: `https://${name}.example/mcp`, description: name, mode: "direct", confirm, enabled: true });
+    const w = s("w", "writes");
+    const n = s("n", "never");
+    s("a", "always");
+    const tools = (phoneSessionConfig({ liveBackendModel: "m" } as Config, settings) as any).delegation.responses.tools;
+    expect(tools.some((t: any) => t.type === "function")).toBe(false);
+    const mcp = tools.filter((t: any) => t.type === "mcp");
+    expect(mcp.map((t: any) => t.server_label)).toEqual([`m${w.id}`, `m${n.id}`]);
+    expect(mcp[0]).toMatchObject({ allowed_tools: { read_only: true }, require_approval: "never" });
+    expect(mcp[1].require_approval).toBe("never");
+    expect(mcp[1]).not.toHaveProperty("allowed_tools");
+  });
 });
