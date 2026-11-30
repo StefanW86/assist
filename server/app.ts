@@ -7,8 +7,10 @@ import { ConfirmationStore } from "./ha/guard.ts";
 import { haRoutes } from "./ha/routes.ts";
 import { buildSessionConfig, type LiveClient } from "./live.ts";
 import { callRoutes } from "./phone.ts";
+import { settingsRoutes } from "./settings/routes.ts";
+import type { SettingsStore } from "./settings/store.ts";
 
-export type AppDeps = { config: Config; live: LiveClient; ha: HaClient; now?: () => number };
+export type AppDeps = { config: Config; live: LiveClient; ha: HaClient; settings: SettingsStore; now?: () => number };
 
 export function createApp(deps: AppDeps): Hono {
   const now = deps.now ?? Date.now;
@@ -30,5 +32,6 @@ export function createApp(deps: AppDeps): Hono {
   });
   app.route("/", callRoutes(deps.config));
   app.route("/api", haRoutes(deps.ha, deps.config, new ConfirmationStore(now)));
+  app.route("/api", settingsRoutes(deps.settings));
   return app;
 }

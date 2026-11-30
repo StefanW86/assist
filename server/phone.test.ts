@@ -6,9 +6,9 @@ const phone = { twilioSid: "ACx", twilioToken: "tok", twilioFrom: "+4930123456",
 const mk = (withPhone: boolean) => {
   const config: Config = {
     openaiApiKey: "k", appPassword: "geheim", sessionSecret: "s".repeat(32), haMcpUrl: "http://ha",
-    haConfirmEntities: [], haEntityAllowlist: null, liveBackendModel: "m", port: 8080, phone: withPhone ? phone : undefined,
+    haConfirmEntities: [], haEntityAllowlist: null, liveBackendModel: "m", port: 8080, settingsKey: "ab".repeat(32), dataDir: "./data", phone: withPhone ? phone : undefined,
   };
-  return createApp({ config, live: { create: async () => ({ id: "x", sdp: "y" }) }, ha: { callTool: async () => null }, now: () => 0 });
+  return createApp({ config, live: { create: async () => ({ id: "x", sdp: "y" }) }, ha: { callTool: async () => null }, settings: undefined as never, now: () => 0 });
 };
 const call = async (app: ReturnType<typeof mk>, body: unknown) => {
   const login = await app.request("/api/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ password: "geheim" }) });

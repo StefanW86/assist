@@ -9,6 +9,8 @@ export type Config = {
   liveBackendModel: string;
   phone?: { twilioSid: string; twilioToken: string; twilioFrom: string; openaiProjectId: string; webhookSecret: string };
   port: number;
+  settingsKey: string;
+  dataDir: string;
 };
 
 const list = (v: string | undefined): string[] =>
@@ -21,6 +23,7 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     return v;
   };
   if (req("SESSION_SECRET").length < 32) throw new Error("SESSION_SECRET muss mindestens 32 Zeichen lang sein");
+  if (!/^[0-9a-f]{64}$/i.test(req("SETTINGS_KEY"))) throw new Error("SETTINGS_KEY muss 64 Hex-Zeichen haben");
   const allow = list(env.HA_ENTITY_ALLOWLIST);
   return {
     openaiApiKey: req("OPENAI_API_KEY"),
@@ -36,5 +39,7 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
       ? { twilioSid: env.TWILIO_ACCOUNT_SID, twilioToken: env.TWILIO_AUTH_TOKEN, twilioFrom: env.TWILIO_FROM, openaiProjectId: env.OPENAI_PROJECT_ID, webhookSecret: env.OPENAI_WEBHOOK_SECRET }
       : undefined,
     port: env.PORT ? Number(env.PORT) : 8080,
+    settingsKey: req("SETTINGS_KEY"),
+    dataDir: env.DATA_DIR || "./data",
   };
 }

@@ -13,6 +13,8 @@ const config: Config = {
   haEntityAllowlist: null,
   liveBackendModel: "backend-model-x",
   port: 8080,
+  settingsKey: "ab".repeat(32),
+  dataDir: "./data",
 };
 
 describe("buildSessionConfig", () => {
@@ -46,7 +48,7 @@ describe("buildSessionConfig", () => {
 });
 
 describe("POST /api/session", () => {
-  const mk = (live: LiveClient) => createApp({ config, live, ha: { callTool: async () => null }, now: () => 0 });
+  const mk = (live: LiveClient) => createApp({ config, live, ha: { callTool: async () => null }, settings: undefined as never, now: () => 0 });
   const cookieFor = async (app: ReturnType<typeof mk>) => {
     const res = await app.request("/api/login", {
       method: "POST",

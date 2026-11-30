@@ -13,9 +13,11 @@ const config: Config = {
   haEntityAllowlist: null,
   liveBackendModel: "m",
   port: 8080,
+  settingsKey: "ab".repeat(32),
+  dataDir: "./data",
 };
 
-const mk = (now = () => 0) => createApp({ config, live: undefined as never, ha: { callTool: async () => null }, now });
+const mk = (now = () => 0) => createApp({ config, live: undefined as never, ha: { callTool: async () => null }, settings: undefined as never, now });
 const login = (app: ReturnType<typeof mk>, password: string, ip = "1.2.3.4") =>
   app.request("/api/login", {
     method: "POST",
