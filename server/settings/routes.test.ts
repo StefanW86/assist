@@ -2,6 +2,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { startMcpFixture } from "../../e2e/fixtures/mcp-server.ts";
 import { createApp } from "../app.ts";
 import type { Config } from "../config.ts";
 import { openSettingsStore, type SettingsStore } from "./store.ts";
@@ -186,5 +187,30 @@ describe("Settings-API", () => {
       ["POST", "/api/tools/ha_search", { query: "licht" }],
     ];
     for (const [method, path, body] of calls) expect((await s.req(method, path, body, false)).status, `${method} ${path}`).toBe(401);
+  });
+
+  describe("POST /settings/servers/test", () => {
+    it("nutzt ohne Token den gespeicherten Token der id", async () => {
+      const fx = await startMcpFixture(0);
+      try {
+        const s = await setup();
+        const created = await s.create({ ...server, url: fx.url, token: "e2e-token" });
+        const res = await s.req("POST", "/api/settings/servers/test", { id: created.id, url: fx.url });
+        expect(await res.json()).toMatchObject({ ok: true, tools: [{ name: "liste_lesen", readOnly: true }, {}, {}] });
+        const given = await s.req("POST", "/api/settings/servers/test", { url: fx.url, token: "falsch-geheim" });
+        const text = await given.text();
+        expect(JSON.parse(text)).toEqual({ ok: false, error: "Server antwortet mit 401 – Token prüfen." });
+        expect(text).not.toContain("falsch-geheim");
+      } finally {
+        await fx.close();
+      }
+    });
+
+    it("lehnt eine ungültige URL mit 400 ab", async () => {
+      const s = await setup();
+      const res = await s.req("POST", "/api/settings/servers/test", { url: "ftp://x" });
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({ errors: { url: "Bitte eine gültige http(s)-Adresse angeben." } });
+    });
   });
 });
