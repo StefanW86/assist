@@ -26,6 +26,12 @@ describe("createDelegationHandler", () => {
     ]);
   });
 
+  it("forwards MCP proxy tools m<id>_<tool> by name", async () => {
+    const t = setup();
+    await t.handle(call("m3_artikel_hinzufuegen", '{"name":"Milch"}'));
+    expect(t.callTool).toHaveBeenCalledWith("m3_artikel_hinzufuegen", { name: "Milch" });
+  });
+
   it("invalid arguments -> no callTool, error output and response.create", async () => {
     const t = setup();
     await t.handle(call("ha_get_state", "{kaputt"));
@@ -41,7 +47,7 @@ describe("createDelegationHandler", () => {
     expect(t.send).toHaveBeenCalledTimes(2);
   });
 
-  it.each(["../transcript", "transcript", "toString", "__proto__"])("unknown tool %s -> no callTool, unknown_tool", async (name) => {
+  it.each(["../transcript", "transcript", "toString", "__proto__", "m3_../transcript", "foo"])("unknown tool %s -> no callTool, unknown_tool", async (name) => {
     const t = setup();
     await t.handle(call(name, "{}"));
     expect(t.callTool).not.toHaveBeenCalled();

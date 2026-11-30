@@ -113,7 +113,7 @@ describe("POST /api/session", () => {
     });
     const res = await post(app, { sdp: "offer" }, await cookieFor(app));
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ sdp: "answer", id: "live_123" });
+    expect(await res.json()).toEqual({ sdp: "answer", id: "live_123", unreachable: [] });
     expect(seen!.sdp).toBe("offer");
     expect(seen!.session.model).toBe("gpt-live-1");
   });
@@ -123,7 +123,7 @@ describe("POST /api/session", () => {
     const sessions: any[] = [];
     const app = mk({ create: async (session) => (sessions.push(session), { id: "x", sdp: "y" }) }, settings);
     const cookie = await cookieFor(app);
-    const srv = { url: "http://x", mode: "proxy", confirm: "writes", enabled: true } as const;
+    const srv = { url: "http://x", mode: "direct", confirm: "writes", enabled: true } as const;
     settings.createServer({ ...srv, name: "MyPantry", description: "Vorrat" });
     settings.createServer({ ...srv, name: "Aus", description: "Nie", enabled: false });
     await post(app, { sdp: "o" }, cookie);

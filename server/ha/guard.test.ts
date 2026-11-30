@@ -38,7 +38,7 @@ describe("isAffirmative", () => {
 });
 
 describe("ConfirmationStore", () => {
-  const action = { domain: "lock", service: "unlock", entity_id: "lock.haustuer", description: "Haustür aufschließen" };
+  const action = { description: "Haustür aufschließen", run: async () => null };
   const setup = () => {
     let t = 1000;
     const store = new ConfirmationStore(() => t);
