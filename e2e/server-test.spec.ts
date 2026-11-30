@@ -31,3 +31,22 @@ test("falscher Token zeigt eine Fehlerbox", async ({ page }) => {
   await expect(alert).toContainText("401 – Token prüfen");
   await expect(page.getByText("Speichern geht auch ohne erfolgreichen Test.")).toBeVisible();
 });
+
+test("Werkzeugliste: einspaltig, Name links, Tag rechtsbündig, Trennlinie je Zeile", async ({ page, isMobile }) => {
+  test.skip(isMobile, "nur desktop");
+  await openForm(page, "e2e-token");
+  await page.getByRole("button", { name: "Verbindung testen" }).click();
+  const rows = page.locator("ul > li").filter({ hasText: /liest|schreibt/ });
+  await expect(rows).toHaveCount(3);
+  const list = (await rows.first().locator("xpath=..").boundingBox())!;
+  let prevY = -1;
+  for (let i = 0; i < 3; i++) {
+    const row = (await rows.nth(i).boundingBox())!;
+    expect(row.y).toBeGreaterThan(prevY);
+    prevY = row.y;
+    expect(row.width).toBeGreaterThan(list.width - 2);
+    const tag = (await rows.nth(i).locator("span").last().boundingBox())!;
+    expect(row.x + row.width - (tag.x + tag.width)).toBeLessThan(2);
+    expect(await rows.nth(i).evaluate((el) => getComputedStyle(el).borderTopWidth)).toBe("1px");
+  }
+});

@@ -169,3 +169,58 @@ test("Kopfzeile: iPhone zeigt Servername und Aktiv-Switch, Desktop den Switch im
     await expect(header.getByRole("switch")).toHaveCount(0);
   }
 });
+
+const box = async (l: import("@playwright/test").Locator) => (await l.boundingBox())!;
+
+test("Auswahl „Bestätigung“ ist so hoch wie die Eingabefelder (≥ 44 px)", async ({ page, isMobile }) => {
+  test.skip(!isMobile, "nur iphone");
+  await openNew(page);
+  expect((await box(page.getByRole("combobox", { name: "Bestätigung vor dem Ausführen" }))).height).toBeGreaterThanOrEqual(44);
+});
+
+test("Desktop-Panel: Überschrift, Löschen oben rechts, Felder im 2er-Raster, Aktionen rechts unten", async ({ page, isMobile }) => {
+  test.skip(isMobile, "nur desktop");
+  const server = await createServer(page, track(`E2E ${rand()}`));
+  await openServer(page, server.name);
+  const form = page.locator("form").filter({ hasText: "Bearer-Token" });
+  const f = await box(form);
+  const heading = form.getByRole("heading", { name: `${server.name} bearbeiten` });
+  await expect(heading).toBeVisible();
+  const del = await box(form.getByRole("button", { name: "Löschen", exact: true }));
+  expect(del.y).toBeLessThan((await box(page.getByLabel("Name", { exact: true }))).y);
+  expect(f.x + f.width - (del.x + del.width)).toBeLessThan(4);
+
+  const name = await box(page.getByLabel("Name", { exact: true }));
+  const url = await box(page.getByLabel("URL", { exact: true }));
+  const desc = await box(page.getByLabel("Beschreibung", { exact: true }));
+  const confirm = await box(page.getByRole("combobox", { name: "Bestätigung vor dem Ausführen" }));
+  expect(Math.abs(name.y - url.y)).toBeLessThan(2);
+  expect(url.x).toBeGreaterThan(name.x + name.width - 1);
+  expect(Math.abs(confirm.y - (await box(form.getByText("Gesetzt", { exact: true }))).y)).toBeLessThan(40);
+  expect(confirm.x).toBeGreaterThan(name.x + name.width - 1);
+  expect(desc.width).toBeGreaterThan(f.width - 2);
+  expect(f.width).toBeGreaterThan(560);
+
+  const save = await box(form.getByRole("button", { name: "Speichern", exact: true }));
+  const discard = await box(form.getByRole("button", { name: "Verwerfen" }));
+  expect(f.x + f.width - (save.x + save.width)).toBeLessThan(4);
+  expect(discard.x + discard.width).toBeLessThan(save.x);
+});
+
+test("Desktop-Panel: neuer Server heißt „Neuer Server“", async ({ page, isMobile }) => {
+  test.skip(isMobile, "nur desktop");
+  await openNew(page);
+  await expect(page.locator("form").getByRole("heading", { name: "Neuer Server" })).toBeVisible();
+});
+
+test("Modus-Fehler verschwindet beim Wechsel des Modus", async ({ page, isMobile }) => {
+  test.skip(isMobile, "nur desktop");
+  await openNew(page);
+  await fill(page, { name: track(`E2E ${rand()}`), url: "http://192.168.178.40/mcp", description: "Test" });
+  await page.getByRole("radio", { name: /^Direkt über OpenAI/ }).click();
+  await saveForm(page);
+  await expect(page.getByText("Braucht eine öffentliche https-Adresse")).toBeVisible();
+  await page.getByRole("radio", { name: /^Über Assist-Server/ }).click();
+  await page.getByRole("radio", { name: /^Direkt über OpenAI/ }).click();
+  await expect(page.getByText("Braucht eine öffentliche https-Adresse")).toHaveCount(0);
+});
