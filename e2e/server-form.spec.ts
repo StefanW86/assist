@@ -137,7 +137,7 @@ test("Aktiv in der Liste umgeschaltet: Speichern und Verwerfen im Formular behal
   await page.getByRole("button", { name: "Verwerfen" }).click();
   await expect(page.getByRole("switch", { name: "Aktiv", exact: true })).not.toBeChecked();
   await saveForm(page);
-  await expect(page.getByRole("button", { name: "Speichern", exact: true })).toBeEnabled();
+  await expect(page.locator("form").getByRole("button", { name: "Speichern", exact: true })).toBeEnabled();
   expect(await isEnabled(page, server.id)).toBe(false);
   await expect(page.getByRole("switch", { name: `${server.name} aktiv` })).not.toBeChecked();
 });

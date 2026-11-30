@@ -25,7 +25,7 @@ const CONFIRMS = [
 
 type Errors = Partial<Record<"name" | "url" | "description" | "token" | "mode" | "confirm", string>>;
 
-const EMPTY = { name: "", url: "", description: "", mode: "proxy", confirm: "writes", enabled: true } as const;
+const EMPTY = { name: "", url: "", description: "", mode: "proxy", confirm: "writes" } as const;
 
 function Field({ id, label, error, hint, children }: { id: string; label: string; error?: string; hint?: string; children: React.ReactNode }) {
   return (
@@ -45,11 +45,13 @@ function Field({ id, label, error, hint, children }: { id: string; label: string
 export function ServerForm({
   server,
   onSaved,
+  onToggle,
   onDelete,
   onUnauthorized,
 }: {
   server?: ServerView;
   onSaved: (s: ServerView, wasNew: boolean) => void;
+  onToggle: (s: ServerView, enabled: boolean) => void;
   onDelete: (s: ServerView) => void;
   onUnauthorized: () => void;
 }) {
@@ -75,8 +77,10 @@ export function ServerForm({
     setErrors({});
     setFailed(false);
     try {
-      const { name, url, description, mode, confirm, enabled } = form;
-      onSaved(await saveServer(server?.id ?? "new", { name, url, description, mode, confirm, enabled, token }), !server);
+      const { name, url, description, mode, confirm } = form;
+      const saved = await saveServer(server?.id ?? "new", { name, url, description, mode, confirm, enabled: server?.enabled ?? true, token });
+      setToken(undefined);
+      onSaved(saved, !server);
     } catch (err) {
       if (err instanceof ValidationError) setErrors(err.errors);
       else if (err instanceof UnauthorizedError) onUnauthorized();
@@ -91,9 +95,9 @@ export function ServerForm({
       <div className="flex items-center justify-between">
         <h2 className="text-lg font-medium">{server ? server.name : "Neuer Server"}</h2>
         {server && (
-          <label className="flex items-center gap-2 text-sm">
+          <label className="hidden items-center gap-2 text-sm lg:flex">
             Aktiv
-            <Switch checked={form.enabled} onCheckedChange={(on) => set("enabled", on)} />
+            <Switch checked={server.enabled} onCheckedChange={(on) => onToggle(server, on)} />
           </label>
         )}
       </div>

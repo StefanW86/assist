@@ -4,6 +4,7 @@ import { ServerForm } from "@/components/settings/ServerForm";
 import { PromptForm } from "@/components/settings/PromptForm";
 import { ServerList } from "@/components/settings/ServerList";
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
 import { postJson, UnauthorizedError } from "@/lib/api";
 import type { Route } from "@/lib/route";
 import { deleteServer, loadSettings, type ServerView, setServerEnabled } from "@/lib/settings";
@@ -77,7 +78,13 @@ export function SettingsScreen({ route, onUnauthorized }: { route: Exclude<Route
         <Button variant="ghost" size="icon" className="size-11 lg:hidden" aria-label={onServer ? "Zurück zur Liste" : "Zurück zum Gespräch"} onClick={onServer ? () => (location.hash = "#settings") : backToVoice}>
           <ChevronLeft className="size-6" />
         </Button>
-        <h1 className="text-base font-medium">Einstellungen</h1>
+        <h1 className="text-base font-medium">
+          <span className={cn(onServer && "hidden lg:inline")}>Einstellungen</span>
+          {onServer && <span className="lg:hidden">{editing ? editing.name : "Neuer Server"}</span>}
+        </h1>
+        {editing && (
+          <Switch aria-label="Aktiv" className="ml-auto mr-2 lg:hidden" checked={editing.enabled} onCheckedChange={(on) => toggle(editing, on)} />
+        )}
         <Button variant="link" className="ml-auto hidden lg:inline-flex" onClick={backToVoice}>
           Zum Gespräch
         </Button>
@@ -111,7 +118,7 @@ export function SettingsScreen({ route, onUnauthorized }: { route: Exclude<Route
         >
           {!onServer && "Server wählen oder hinzufügen"}
           {data && route.view === "server" && (route.id === "new" || editing) && (
-            <ServerForm key={route.id} server={editing} onSaved={saved} onDelete={remove} onUnauthorized={onUnauthorized} />
+            <ServerForm key={route.id} server={editing} onSaved={saved} onToggle={toggle} onDelete={remove} onUnauthorized={onUnauthorized} />
           )}
         </section>
       </div>
