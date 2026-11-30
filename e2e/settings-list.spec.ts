@@ -19,7 +19,7 @@ test("Switch speichert, Karte öffnet den Server, Zurück führt zur Liste", asy
   await page.reload();
   await expect(page.getByRole("switch", { name: `${server.name} aktiv` })).toHaveAttribute("aria-checked", "false");
 
-  await page.getByText(/127\.0\.0\.1:\d+\/mcp/).first().click(); // neben die Beschriftung, auf den Hosttext
+  await page.getByTestId(`server-${server.id}`).getByText(/127\.0\.0\.1:\d+\/mcp/).click(); // neben die Beschriftung, auf den Hosttext
   await expect(page).toHaveURL(new RegExp(`#settings/server/${server.id}$`));
   await page.goBack();
   await expect(page).toHaveURL(/#settings$/);
@@ -50,7 +50,7 @@ test("Ohne Auswahl zeigt das Panel einen Hinweis (Desktop)", async ({ page, isMo
   test.skip(isMobile, "nur desktop");
   await page.getByRole("button", { name: "Einstellungen" }).click();
   await expect(page.getByText("Server wählen oder hinzufügen")).toBeVisible();
-  await page.getByText(/127\.0\.0\.1:\d+\/mcp/).first().click();
+  await page.getByTestId(`server-${server.id}`).getByText(/127\.0\.0\.1:\d+\/mcp/).click();
   await expect(page.getByTestId(`server-${server.id}`)).toHaveCSS("border-color", "rgb(95, 176, 255)");
 });
 
