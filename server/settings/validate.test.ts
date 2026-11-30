@@ -55,7 +55,7 @@ describe("validateServer", () => {
     expect(errors({ enabled: "ja" }).enabled).toBeDefined();
   });
 
-  for (const url of ["http://example.com", "https://192.168.178.40", "https://localhost", "https://nas.local", "https://[::1]"]) {
+  for (const url of ["http://example.com", "https://192.168.178.40", "https://localhost", "https://nas.local", "https://[::1]", "https://localhost.", "https://nas.local.", "https://[::]"]) {
     it(`Direkt-Modus lehnt ${url} ab`, () => {
       expect(errors({ mode: "direct", url }).mode).toBe(DIRECT);
     });

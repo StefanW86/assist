@@ -162,6 +162,62 @@ describe("haengende MCP-Server", () => {
   }, 25000);
 });
 
+/** Minimaler MCP-Server mit festen Tools; tools/call liefert `callResult`. */
+async function startStubServer(tools: unknown[], callResult: unknown = { content: [{ type: "text", text: "ok" }] }) {
+  const rpc = (res: import("node:http").ServerResponse, id: unknown, result: unknown) =>
+    res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ jsonrpc: "2.0", id, result }));
+  const http = createHttpServer((req, res) => {
+    let body = "";
+    req.on("data", (d) => (body += d));
+    req.on("end", () => {
+      const m = JSON.parse(body || "{}");
+      if (m.method === "initialize") return rpc(res, m.id, { protocolVersion: m.params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: "stub", version: "1" } });
+      if (m.method === "tools/list") return rpc(res, m.id, { tools });
+      if (m.method === "tools/call") return rpc(res, m.id, callResult);
+      res.writeHead(202).end();
+    });
+  });
+  await new Promise<void>((r) => http.listen(0, "127.0.0.1", r));
+  const { port } = http.address() as AddressInfo;
+  return {
+    url: `http://127.0.0.1:${port}/mcp`,
+    close: async () => (http.closeAllConnections(), new Promise((r) => http.close(r))),
+  };
+}
+
+describe("Tool-Namen", () => {
+  it("laesst Tools mit ungueltigem oder zu langem Namen aus", async () => {
+    const s = await setup();
+    const id = s.pantry.id;
+    const longName = "x".repeat(64 - `m${id}_`.length);
+    const stub = await startStubServer(
+      ["gut_1-a", "mit punkt.x", "umlaut\u00e4", longName, `x${longName}`].map((name) => ({ name, inputSchema: { type: "object" } })),
+    );
+    s.settings.updateServer(id, { ...s.pantryData, url: stub.url, token: undefined });
+    try {
+      await s.session();
+      const p = `m${id}_`;
+      expect(s.fns(s.sessions[0]).map((x: any) => x.name).filter((n: string) => n.startsWith(p)).sort()).toEqual([`${p}${longName}`, `${p}gut_1-a`].sort());
+    } finally {
+      await stub.close();
+    }
+  });
+});
+
+describe("Tool-Fehler ohne Text", () => {
+  it("meldet tool_error statt ha_error", async () => {
+    const s = await setup();
+    const stub = await startStubServer([{ name: "kaputt", inputSchema: { type: "object" }, annotations: { readOnlyHint: true } }], { isError: true, content: [] });
+    s.settings.updateServer(s.pantry.id, { ...s.pantryData, url: stub.url, token: undefined });
+    try {
+      await s.session();
+      expect(await s.mcp(`m${s.pantry.id}_kaputt`)).toEqual({ error: "tool_error" });
+    } finally {
+      await stub.close();
+    }
+  });
+});
+
 describe("POST /api/mcp/tools/:name", () => {
   it("liste_lesen liefert done mit Ergebnis", async () => {
     const s = await setup();

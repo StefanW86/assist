@@ -206,6 +206,18 @@ describe("Settings-API", () => {
       }
     });
 
+    it("token null (Entfernen gewählt) testet ohne gespeicherten Token", async () => {
+      const fx = await startMcpFixture(0);
+      try {
+        const s = await setup();
+        const created = await s.create({ ...server, url: fx.url, token: "e2e-token" });
+        const res = await s.req("POST", "/api/settings/servers/test", { id: created.id, url: fx.url, token: null });
+        expect(await res.json()).toEqual({ ok: false, error: "Server antwortet mit 401 – Token prüfen." });
+      } finally {
+        await fx.close();
+      }
+    });
+
     it("lehnt eine ungültige URL mit 400 ab", async () => {
       const s = await setup();
       const res = await s.req("POST", "/api/settings/servers/test", { url: "ftp://x" });
