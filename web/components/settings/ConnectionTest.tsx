@@ -58,9 +58,9 @@ export function ConnectionTest({
         <p className="text-sm text-muted-foreground">
           {reads} lesend, {result.tools.length - reads} schreibend.{confirm === "writes" && " Schreibende fragen vorher nach."}
         </p>
-        <ul className="grid gap-1 lg:grid-cols-2">
+        <ul>
           {shown.map((t) => (
-            <li key={t.name} className="flex items-center justify-between gap-2 font-mono text-sm">
+            <li key={t.name} className="flex items-center justify-between gap-2 border-t py-2 font-mono text-sm">
               <span className="truncate">{t.name}</span>
               <span className={t.readOnly ? "text-[#5fb0ff]" : "text-[#fbbf24]"}>{t.readOnly ? "liest" : "schreibt"}</span>
             </li>
