@@ -1,6 +1,6 @@
 # 0001 – Spec: Einstellungen für eigene MCP-Server und Systemprompt
 
-- **Status:** Ready · **Datum:** 2026-11-30
+- **Status:** In Progress · **Datum:** 2026-11-30
 - **Quelle:** [Plan 0001](../plans/0001-custom-mcp-und-systemprompt.md) · **Fortschritt:** [tasks.json](0001-custom-mcp-und-systemprompt.tasks.json)
 - **Größe:** groß (9 Aufgaben, 4 Schichten DB/Server/UI/Deploy, ≈ 1500 Zeilen, externe Integration OpenAI-MCP) → Orchestrator + Subagenten
 - **Umsetzung:** Skill `stefan:implement`, Branch `feature/0001-custom-mcp-und-systemprompt` von `main`, Repo `~/dev/assist` (nie im Prod-Checkout `~/assist`)
