@@ -1,0 +1,11 @@
+{"spec": "docs/specs/0001-custom-mcp-und-systemprompt.md", "mode": "large", "tasks": [
+  {"id": "T01", "title": "Fundament: Typecheck, Playwright per Docker, Test-MCP-Server, Prüfskript", "dependsOn": [], "requirements": [], "model": "sonnet", "status": "todo", "commit": null, "notes": ""},
+  {"id": "T02", "title": "Settings-Store (SQLite, Verschlüsselung) und Settings-API", "dependsOn": ["T01"], "requirements": ["REQ-01", "REQ-02", "REQ-03", "REQ-04", "REQ-05"], "model": "opus", "status": "todo", "commit": null, "notes": ""},
+  {"id": "T03", "title": "Einstellungsansicht: Navigation, Prompt, Serverliste, Leerzustand", "dependsOn": ["T02"], "requirements": ["REQ-05", "REQ-07", "REQ-18", "REQ-19", "REQ-20", "REQ-22"], "model": "sonnet", "status": "todo", "commit": null, "notes": ""},
+  {"id": "T04", "title": "Server-Formular: Anlegen, Bearbeiten, Token, Löschen", "dependsOn": ["T03"], "requirements": ["REQ-02", "REQ-03", "REQ-04", "REQ-21", "REQ-22"], "model": "sonnet", "status": "todo", "commit": null, "notes": ""},
+  {"id": "T05", "title": "Verbindung testen: MCP-Client mit listTools, Test-Route, Ergebnis im Formular", "dependsOn": ["T04"], "requirements": ["REQ-06", "REQ-21"], "model": "sonnet", "status": "todo", "commit": null, "notes": ""},
+  {"id": "T06", "title": "Prompt-Zusatz und Dienste-Liste in Session und Telefonat", "dependsOn": ["T02"], "requirements": ["REQ-07", "REQ-08", "REQ-09"], "model": "sonnet", "status": "todo", "commit": null, "notes": ""},
+  {"id": "T07", "title": "Proxy-Modus: Tools in der Session, Aufruf, Bestätigung, Hinweis nicht erreichbar", "dependsOn": ["T05", "T06"], "requirements": ["REQ-10", "REQ-11", "REQ-12", "REQ-13", "REQ-14"], "model": "opus", "status": "todo", "commit": null, "notes": ""},
+  {"id": "T08", "title": "Direkt-Modus: MCP-Tool in der Delegation, Freigaben, Telefonat", "dependsOn": ["T07"], "requirements": ["REQ-15", "REQ-16", "REQ-17"], "model": "opus", "status": "todo", "commit": null, "notes": ""},
+  {"id": "T09", "title": "Deploy: Volume, SETTINGS_KEY, Dockerfile, README, Vorschau-Skript", "dependsOn": ["T08"], "requirements": ["REQ-01", "REQ-04"], "model": "sonnet", "status": "todo", "commit": null, "notes": ""}
+], "closing": {"status": "todo", "notes": ""}}
