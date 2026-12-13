@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createUpsampler, rms } from "./audio.ts";
+import { amplify, createUpsampler, rms } from "./audio.ts";
 
 const pcm = (samples: number[]) => {
   const buf = Buffer.alloc(samples.length * 2);
@@ -35,5 +35,30 @@ describe("rms", () => {
   it("Nullen = 0, Vollaussteuerung-Rechteck = 32767", () => {
     expect(rms(Buffer.alloc(960))).toBe(0);
     expect(rms(pcm([32767, -32767, 32767, -32767]))).toBe(32767);
+  });
+});
+
+describe("amplify", () => {
+  it("Faktor 1 lässt das Paket unverändert", () => {
+    const buf = pcm([0, 1000, -20000, 32767]);
+    expect(amplify(buf, 1).equals(buf)).toBe(true);
+  });
+
+  it("leise Abtastwerte werden genau um den Faktor lauter, das Original bleibt unberührt", () => {
+    const buf = pcm([0, 1000, -2500, 6000]);
+    expect(samples(amplify(buf, 3))).toEqual([0, 3000, -7500, 18000]);
+    expect(samples(buf)).toEqual([0, 1000, -2500, 6000]);
+  });
+
+  it("laute Abtastwerte werden weich begrenzt: nie über Vollaussteuerung, Reihenfolge und Vorzeichen bleiben", () => {
+    const input = [8000, 12000, 20000, 32767];
+    const out = samples(amplify(pcm(input), 3));
+    for (let i = 0; i < out.length; i++) {
+      expect(out[i]).toBeGreaterThan(19000);
+      expect(out[i]).toBeLessThanOrEqual(32767);
+      if (i) expect(out[i]).toBeGreaterThan(out[i - 1]);
+    }
+    expect(samples(amplify(pcm(input.map((v) => -v)), 3))).toEqual(out.map((v) => -v));
+    expect(Math.max(...samples(amplify(pcm([32767, -32768]), 8)).map(Math.abs))).toBeLessThanOrEqual(32767);
   });
 });

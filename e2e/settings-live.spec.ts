@@ -36,6 +36,20 @@ test("Nachfrage-Fenster speichern und nach Neuladen wiederfinden", async ({ page
   }
 });
 
+test("Verstärkung am Gerät speichern und nach Neuladen wiederfinden", async ({ page }) => {
+  const old = await getLive(page);
+  try {
+    await page.getByRole("button", { name: "Einstellungen" }).click();
+    await page.getByLabel("Verstärkung am Gerät").fill("300");
+    await section(page).getByRole("button", { name: "Speichern" }).click();
+    await expect.poll(async () => ((await getLive(page)) as Live & { deviceGainPct: number }).deviceGainPct).toBe(300);
+    await page.reload();
+    await expect(page.getByLabel("Verstärkung am Gerät")).toHaveValue("300");
+  } finally {
+    await page.request.put("/api/settings/live", { data: old });
+  }
+});
+
 test("Modell wählen und speichern", async ({ page }) => {
   const old = await getLive(page);
   try {

@@ -74,14 +74,14 @@ describe("validatePrompt", () => {
 });
 
 describe("validateLive", () => {
-  const live = { model: "gpt-live-1.1", backendModel: "gpt-6-luna", followUpS: 6, sessionMaxS: 120, browserIdleS: 20, deviceGreeting: false, deviceFarewell: true };
+  const live = { model: "gpt-live-1.1", backendModel: "gpt-6-luna", followUpS: 6, sessionMaxS: 120, browserIdleS: 20, deviceGainPct: 100, deviceGreeting: false, deviceFarewell: true };
   it("akzeptiert Grenzwerte", () => {
     const low = { ...live, model: "gpt-live-1", backendModel: "gpt-6-sol", followUpS: 2, sessionMaxS: 600, browserIdleS: 5 };
     expect(validateLive(low)).toEqual({ ok: true, value: low });
-    expect(validateLive({ ...live, followUpS: 30, sessionMaxS: 30, browserIdleS: 300 }).ok).toBe(true);
+    expect(validateLive({ ...live, followUpS: 30, sessionMaxS: 30, browserIdleS: 300, deviceGainPct: 800 }).ok).toBe(true);
   });
   it("lehnt Werte außerhalb, Kommazahlen und Texte ab", () => {
-    for (const bad of [{ followUpS: 31 }, { sessionMaxS: 29 }, { browserIdleS: 301 }, { followUpS: 2.5 }, { followUpS: "6" }, { model: "gpt-live-2" }]) {
+    for (const bad of [{ followUpS: 31 }, { sessionMaxS: 29 }, { deviceGainPct: 99 }, { deviceGainPct: 801 }, { deviceGainPct: 150.5 }, { deviceGainPct: undefined }, { browserIdleS: 301 }, { followUpS: 2.5 }, { followUpS: "6" }, { model: "gpt-live-2" }]) {
       const r = validateLive({ ...live, ...bad });
       expect(r.ok).toBe(false);
     }
