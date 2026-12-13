@@ -66,8 +66,8 @@ describe("openLiveSession (Fake)", () => {
     await live.close();
     const s = fake.sessions[0];
     expect(s.received.map((e) => e.type)).toEqual(["session.start", "session.close"]);
-    const closed = s.sent.find((e) => e.type === "session.closed") as { usage: { seconds: number } };
-    expect(ends).toEqual([{ requested: true, reason: "close_requested", billedSeconds: closed.usage.seconds }]);
+    const usage = s.sent.find((e) => e.type === "session.closed")?.usage as { seconds: number };
+    expect(ends).toEqual([{ requested: true, reason: "close_requested", billedSeconds: usage.seconds }]);
     await socketClosed();
     await live.close();
     expect(s.received.filter((e) => e.type === "session.close")).toHaveLength(1);

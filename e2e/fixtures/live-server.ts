@@ -1,3 +1,4 @@
+import type { IncomingMessage } from "node:http";
 import type { AddressInfo } from "node:net";
 import { WebSocketServer, type WebSocket } from "ws";
 
@@ -92,7 +93,7 @@ export async function startFakeLive(port = 0): Promise<FakeLive> {
   const wss = new WebSocketServer({
     port,
     host: "127.0.0.1",
-    verifyClient: ({ req }) => req.headers.authorization === `Bearer ${FAKE_LIVE_KEY}`,
+    verifyClient: ({ req }: { req: IncomingMessage }) => req.headers.authorization === `Bearer ${FAKE_LIVE_KEY}`,
   });
   wss.on("connection", (ws) => sessions.push(createSession(ws, { ...options })));
   await new Promise<void>((resolve) => wss.once("listening", resolve));

@@ -1,0 +1,105 @@
+export type LiveEnd = { requested: boolean; reason: string; billedSeconds: number | null };
+
+export type LiveSessionOptions = {
+  url: string;
+  apiKey: string;
+  session: object;
+  startTimeoutMs?: number;
+  closeTimeoutMs?: number;
+  onEvent(event: unknown): void;
+  onEnd(end: LiveEnd): void;
+};
+
+export type LiveSession = {
+  started: Promise<void>;
+  appendAudio(pcm: Buffer): void;
+  send(event: object): boolean;
+  close(): Promise<void>;
+  terminate(): void;
+};
+
+type ServerEvent = { type?: string; reason?: string; usage?: { seconds?: number }; error?: { code?: string } };
+
+export function openLiveSession({ url, apiKey, session, startTimeoutMs = 5000, closeTimeoutMs = 2000, onEvent, onEnd }: LiveSessionOptions): LiveSession {
+  // Node-WebSocket (undici) nimmt Header im zweiten Argument an; die DOM-Typen kennen das nicht.
+  const ws = new WebSocket(url, { headers: { Authorization: `Bearer ${apiKey}` } } as unknown as string[]);
+  let requested = false;
+  let closedEvent: ServerEvent | undefined;
+  let closing: Promise<void> | undefined;
+  let isStarted = false;
+
+  const socketClosed = new Promise<void>((resolve) => ws.addEventListener("close", () => resolve()));
+  let sessionClosed!: () => void;
+  const sessionClosedOrGone = Promise.race([new Promise<void>((r) => (sessionClosed = r)), socketClosed]);
+
+  let resolveStarted!: () => void;
+  let rejectStarted!: (e: Error) => void;
+  const started = new Promise<void>((res, rej) => ((resolveStarted = res), (rejectStarted = rej)));
+  started.catch(() => {}); // Aufrufer, die nur beenden, sollen keinen unbehandelten Fehler auslösen
+  const failStart = (why: string) => {
+    if (isStarted) return;
+    rejectStarted(new Error(`live start failed: ${why}`));
+    ws.close();
+  };
+  const startTimer = setTimeout(() => failStart("timeout"), startTimeoutMs);
+
+  const send = (event: object) => {
+    if (ws.readyState !== WebSocket.OPEN) return false;
+    ws.send(JSON.stringify(event));
+    return true;
+  };
+
+  ws.addEventListener("open", () => send({ type: "session.start", session }));
+  ws.addEventListener("message", (msg) => {
+    if (typeof msg.data !== "string") return;
+    const event = JSON.parse(msg.data) as ServerEvent;
+    if (event.type === "session.started") {
+      clearTimeout(startTimer);
+      isStarted = true;
+      resolveStarted();
+    }
+    if (event.type === "error") {
+      // Fehlertexte nie loggen: sie können Schlüsselmaterial enthalten
+      console.warn(`live: error ${event.error?.code}`);
+      failStart(String(event.error?.code));
+    }
+    if (event.type === "session.closed") {
+      closedEvent = event;
+      sessionClosed();
+      if (!requested) ws.close(); // der Server schließt den Socket nicht selbst
+    }
+    onEvent(event);
+  });
+  void socketClosed.then(() => {
+    clearTimeout(startTimer);
+    rejectStarted(new Error("live start failed: socket closed"));
+    onEnd({
+      requested,
+      reason: closedEvent?.reason ?? (requested ? "close_requested" : "connection_lost"),
+      billedSeconds: closedEvent?.usage?.seconds ?? null,
+    });
+  });
+
+  return {
+    started,
+    appendAudio: (pcm) => void send({ type: "session.input_audio.append", audio: pcm.toString("base64") }),
+    send,
+    close() {
+      closing ??= (async () => {
+        requested = true;
+        if (send({ type: "session.close" })) {
+          let timer: NodeJS.Timeout | undefined;
+          await Promise.race([sessionClosedOrGone, new Promise<void>((r) => (timer = setTimeout(r, closeTimeoutMs)))]);
+          clearTimeout(timer);
+        }
+        ws.close();
+        await socketClosed;
+      })();
+      return closing;
+    },
+    terminate() {
+      requested = true;
+      ws.close();
+    },
+  };
+}
