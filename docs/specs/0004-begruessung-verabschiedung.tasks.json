@@ -1,5 +1,5 @@
 {"spec": "docs/specs/0004-begruessung-verabschiedung.md", "mode": "small", "tasks": [
-  {"id": "T01", "title": "Einstellungen und Schalter", "dependsOn": [], "requirements": ["REQ-01", "REQ-13"], "status": "todo", "commit": null, "notes": ""},
+  {"id": "T01", "title": "Einstellungen und Schalter", "dependsOn": [], "requirements": ["REQ-01", "REQ-13"], "status": "done", "commit": "63fd37b", "notes": "buildSessionConfig/sessionFromSettings/phoneSessionConfig ohne config-Parameter; Fallback LIVE_BACKEND_MODEL über openSettingsStore"},
   {"id": "T02", "title": "Begrüßung", "dependsOn": ["T01"], "requirements": ["REQ-02", "REQ-03", "REQ-04", "REQ-05"], "status": "todo", "commit": null, "notes": ""},
   {"id": "T03", "title": "Verabschiedung", "dependsOn": ["T01"], "requirements": ["REQ-06", "REQ-07", "REQ-08", "REQ-09", "REQ-10", "REQ-11", "REQ-12"], "status": "todo", "commit": null, "notes": ""}
 ], "closing": {"status": "todo", "notes": ""}}
