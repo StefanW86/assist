@@ -1,5 +1,5 @@
 {"spec": "docs/specs/0002-geraete-endpunkt-gpt-live.md", "mode": "large", "tasks": [
-  {"id": "T01", "title": "Fundament: Schema, Einstellungen-API, Konfiguration", "dependsOn": [], "requirements": ["REQ-03", "REQ-26", "REQ-31"], "model": "sonnet", "status": "todo", "commit": null, "notes": ""},
+  {"id": "T01", "title": "Fundament: Schema, Einstellungen-API, Konfiguration", "dependsOn": [], "requirements": ["REQ-03", "REQ-26", "REQ-31"], "model": "sonnet", "status": "done", "commit": "916474c", "notes": "Low: server/settings/routes.test.ts GET /api/settings prüft mit toMatchObject statt toEqual samt neuer Felder"},
   {"id": "T02", "title": "Werkzeuge ohne HTTP, Delegation geteilt", "dependsOn": [], "requirements": ["REQ-19"], "model": "sonnet", "status": "todo", "commit": null, "notes": ""},
   {"id": "T03", "title": "GPT-Live-Sitzung per WebSocket", "dependsOn": ["T01"], "requirements": ["REQ-07", "REQ-14", "REQ-17", "REQ-29"], "model": "opus", "status": "todo", "commit": null, "notes": ""},
   {"id": "T04", "title": "Geräte-Port, Anmeldung, Protokoll", "dependsOn": ["T01"], "requirements": ["REQ-01", "REQ-02", "REQ-04", "REQ-05", "REQ-06"], "model": "opus", "status": "todo", "commit": null, "notes": ""},
