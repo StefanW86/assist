@@ -149,7 +149,7 @@ describe("POST /api/session", () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ sdp: "answer", id: "live_123", unreachable: [] });
     expect(seen!.sdp).toBe("offer");
-    expect(seen!.session.model).toBe("gpt-live-1");
+    expect(seen!.session.model).toBe("gpt-live-1.1");
   });
 
   it("liest Zusatz und aktive Server bei jedem Start frisch aus dem Store", async () => {
@@ -203,6 +203,7 @@ if (!envKey) console.info("OPENAI_API_KEY fehlt in .env: mcp-Tool gegen den echt
 describe.skipIf(!envKey)("echter LiveClient mit mcp-Tool", () => {
   it("akzeptiert ein mcp-Tool in delegation.responses.tools", async () => {
     const session = buildSessionConfig(config, {
+      model: "gpt-live-1",
       promptAddition: "",
       servers: [{ id: 1, name: "Test", url: "https://example.com/mcp", description: "Test", mode: "direct", confirm: "writes", token: null }],
     });

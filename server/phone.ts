@@ -22,7 +22,7 @@ export function phoneSessionConfig(config: Config, settings: SettingsStore): obj
     .listServers()
     .filter((s) => s.enabled && s.mode === "direct" && s.confirm !== "always")
     .map((s) => ({ ...s, token: settings.getServerSecret(s.id) }));
-  const s = buildSessionConfig(config, { promptAddition: settings.getPrompt(), servers }) as any;
+  const s = buildSessionConfig(config, { model: settings.getLive().model, promptAddition: settings.getPrompt(), servers }) as any;
   s.delegation.responses.tools = s.delegation.responses.tools
     .filter((t: any) => t.type !== "function")
     .map((t: any) => (t.type === "mcp" && t.require_approval !== "never" ? { ...t, allowed_tools: { read_only: true }, require_approval: "never" } : t));

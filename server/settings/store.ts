@@ -1,8 +1,8 @@
-import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import type { Confirm, Mode, ServerData } from "./validate.ts";
+import { LIVE_DEFAULTS, type Confirm, type LiveSettings, type Mode, type ServerData } from "./validate.ts";
 
 export type ServerView = {
   id: number;
@@ -14,6 +14,7 @@ export type ServerView = {
   enabled: boolean;
   hasToken: boolean;
 };
+export type Device = { id: number; name: string; enabled: boolean; createdAt: string };
 export type SettingsStore = ReturnType<typeof openSettingsStore>;
 
 const SCHEMA = `
@@ -23,7 +24,13 @@ CREATE TABLE IF NOT EXISTS mcp_servers (
   name TEXT NOT NULL UNIQUE COLLATE NOCASE, url TEXT NOT NULL, description TEXT NOT NULL,
   token_enc TEXT, mode TEXT NOT NULL CHECK (mode IN ('proxy','direct')),
   confirm TEXT NOT NULL DEFAULT 'writes' CHECK (confirm IN ('never','writes','always')),
-  enabled INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);`;
+  enabled INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS devices (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  token_enc TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL);`;
+const DEVICE_VIEW = "SELECT id, name, enabled, created_at AS createdAt FROM devices";
+const LIVE_KEYS = { model: "live_model", followUpS: "follow_up_s", sessionMaxS: "session_max_s", browserIdleS: "browser_idle_s" } as const;
+const sha256 = (v: string) => createHash("sha256").update(v).digest();
 const VIEW = "SELECT id, name, url, description, mode, confirm, enabled, token_enc IS NOT NULL AS hasToken FROM mcp_servers";
 
 /** Opens (and creates) the settings DB; tokens are stored AES-256-GCM encrypted as base64(iv|tag|ciphertext). */
@@ -50,15 +57,58 @@ export function openSettingsStore(file: string, keyHex: string) {
     enabled: row.enabled === 1,
     hasToken: row.hasToken === 1,
   });
+  const toDevice = (row: Record<string, unknown>): Device => ({ ...(row as Omit<Device, "enabled">), enabled: row.enabled === 1 });
+  const getDevice = (id: number) => {
+    const row = db.prepare(`${DEVICE_VIEW} WHERE id = ?`).get(id);
+    return row ? toDevice(row) : null;
+  };
+  const newToken = () => randomBytes(32).toString("base64url");
+  const setting = (key: string) => db.prepare("SELECT value FROM settings WHERE key = ?").get(key)?.value as string | undefined;
+  const putSetting = (key: string, value: string) =>
+    db.prepare("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value").run(key, value);
   const getServer = (id: number) => {
     const row = db.prepare(`${VIEW} WHERE id = ?`).get(id);
     return row ? toView(row) : null;
   };
 
   return {
-    getPrompt: () => (db.prepare("SELECT value FROM settings WHERE key = 'prompt_addition'").get()?.value as string) ?? "",
-    setPrompt: (prompt: string) => {
-      db.prepare("INSERT INTO settings (key, value) VALUES ('prompt_addition', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value").run(prompt);
+    getPrompt: () => setting("prompt_addition") ?? "",
+    setPrompt: (prompt: string) => putSetting("prompt_addition", prompt),
+    getLive: (): LiveSettings => {
+      const out: Record<string, unknown> = {};
+      for (const [field, key] of Object.entries(LIVE_KEYS)) {
+        const v = setting(key);
+        out[field] = v === undefined ? LIVE_DEFAULTS[field as keyof LiveSettings] : field === "model" ? v : Number(v);
+      }
+      return out as LiveSettings;
+    },
+    setLive: (v: LiveSettings) => {
+      for (const [field, key] of Object.entries(LIVE_KEYS)) putSetting(key, String(v[field as keyof LiveSettings]));
+    },
+    listDevices: () => db.prepare(`${DEVICE_VIEW} ORDER BY name`).all().map(toDevice),
+    /** The token is returned only here and by renewDeviceToken; it is stored encrypted. */
+    createDevice: (name: string) => {
+      const token = newToken();
+      const { lastInsertRowid } = db.prepare("INSERT INTO devices (name, token_enc, created_at) VALUES (?, ?, ?)").run(name, encrypt(token), new Date().toISOString());
+      return { device: getDevice(Number(lastInsertRowid))!, token };
+    },
+    renewDeviceToken: (id: number): string | null => {
+      const token = newToken();
+      return db.prepare("UPDATE devices SET token_enc = ? WHERE id = ?").run(encrypt(token), id).changes > 0 ? token : null;
+    },
+    updateDevice: (id: number, d: { name: string; enabled: boolean }): Device | null => {
+      db.prepare("UPDATE devices SET name = ?, enabled = ? WHERE id = ?").run(d.name, d.enabled ? 1 : 0, id);
+      return getDevice(id);
+    },
+    deleteDevice: (id: number) => db.prepare("DELETE FROM devices WHERE id = ?").run(id).changes > 0,
+    /** Compares against all active tokens without early exit (constant work per lookup). */
+    findDeviceByToken: (token: string): Device | null => {
+      const wanted = sha256(token);
+      let found: number | null = null;
+      for (const row of db.prepare("SELECT id, token_enc FROM devices WHERE enabled = 1").all()) {
+        if (timingSafeEqual(sha256(decrypt(row.token_enc as string)), wanted)) found = row.id as number;
+      }
+      return found === null ? null : getDevice(found);
     },
     listServers: () => db.prepare(`${VIEW} ORDER BY name`).all().map(toView),
     createServer: (s: ServerData): ServerView => {

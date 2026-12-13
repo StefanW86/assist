@@ -11,6 +11,9 @@ export type Config = {
   port: number;
   settingsKey: string;
   dataDir: string;
+  devicePort?: number;
+  deviceBind?: string;
+  liveWsUrl: string;
 };
 
 const list = (v: string | undefined): string[] =>
@@ -41,5 +44,8 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     port: env.PORT ? Number(env.PORT) : 8080,
     settingsKey: req("SETTINGS_KEY"),
     dataDir: env.DATA_DIR || "./data",
+    devicePort: env.DEVICE_PORT ? Number(env.DEVICE_PORT) : undefined,
+    deviceBind: env.DEVICE_BIND || undefined,
+    liveWsUrl: env.OPENAI_LIVE_WS_URL || "wss://api.openai.com/v1/live/sessions",
   };
 }

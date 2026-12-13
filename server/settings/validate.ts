@@ -15,6 +15,10 @@ export type ServerData = {
   confirm: Confirm;
   enabled: boolean;
 };
+export const LIVE_MODELS = ["gpt-live-1", "gpt-live-1.1"] as const;
+export type LiveSettings = { model: (typeof LIVE_MODELS)[number]; followUpS: number; sessionMaxS: number; browserIdleS: number };
+export const LIVE_DEFAULTS: LiveSettings = { model: "gpt-live-1.1", followUpS: 6, sessionMaxS: 120, browserIdleS: 20 };
+const LIVE_LIMITS = { followUpS: [2, 30], sessionMaxS: [30, 600], browserIdleS: [5, 300] } as const;
 export type FieldErrors = Record<string, string>;
 
 const INVALID = "Ungültiger Wert.";
@@ -87,4 +91,22 @@ export function validateServer(
 
 export function validatePrompt(prompt: unknown): string | null {
   return typeof prompt === "string" && prompt.length <= 4000 ? null : "Höchstens 4000 Zeichen.";
+}
+
+export function validateLive(input: unknown): { ok: true; value: LiveSettings } | { ok: false; errors: FieldErrors } {
+  const b = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
+  const errors: FieldErrors = {};
+  if (!includes(LIVE_MODELS, b.model)) errors.model = INVALID;
+  for (const [field, [min, max]] of Object.entries(LIVE_LIMITS)) {
+    const v = b[field];
+    if (typeof v !== "number" || !Number.isInteger(v) || v < min || v > max) errors[field] = `Ganze Zahl von ${min} bis ${max}.`;
+  }
+  if (Object.keys(errors).length) return { ok: false, errors };
+  return { ok: true, value: b as LiveSettings };
+}
+
+export function validateDeviceName(name: unknown, otherNames: string[]): string | null {
+  const n = typeof name === "string" ? name.trim() : "";
+  if (!n || n.length > 40) return "Bitte einen Namen angeben (höchstens 40 Zeichen).";
+  return otherNames.some((o) => o.toLowerCase() === n.toLowerCase()) ? "Es gibt schon ein Gerät mit diesem Namen." : null;
 }

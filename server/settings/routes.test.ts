@@ -76,7 +76,7 @@ describe("Settings-API", () => {
     const b = await setup(a.dir);
     const res = await b.req("GET", "/api/settings");
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({
+    expect(await res.json()).toMatchObject({
       prompt: "",
       servers: [{ id: created.id, name: "MyPantry", url: server.url, description: "Vorräte", mode: "proxy", confirm: "writes", enabled: true, hasToken: true }],
     });

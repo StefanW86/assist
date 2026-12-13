@@ -63,7 +63,7 @@ describe("Live-Einstellungen", () => {
   it("Standardwerte, dann gesetzte Werte", () => {
     const { store } = open();
     expect(store.getLive()).toEqual({ model: "gpt-live-1.1", followUpS: 6, sessionMaxS: 120, browserIdleS: 20 });
-    const v = { model: "gpt-live-1", followUpS: 3, sessionMaxS: 60, browserIdleS: 10 };
+    const v = { model: "gpt-live-1" as const, followUpS: 3, sessionMaxS: 60, browserIdleS: 10 };
     store.setLive(v);
     expect(store.getLive()).toEqual(v);
   });

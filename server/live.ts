@@ -24,7 +24,7 @@ export interface LiveClient {
 
 // Direkt-Server spricht OpenAI selbst an (MCP-Tool in der Delegation), daher braucht es hier deren Token.
 export type SessionServer = PromptServer & Partial<Pick<ServerView, "id" | "url" | "mode" | "confirm">> & { token?: string | null };
-export type SessionExtras = { promptAddition: string; servers: SessionServer[]; tools?: object[] };
+export type SessionExtras = { model: string; promptAddition: string; servers: SessionServer[]; tools?: object[] };
 
 const APPROVAL = { never: "never", always: "always", writes: { never: { read_only: true } } };
 
@@ -41,7 +41,7 @@ function mcpTool(s: SessionServer): object {
 
 export function buildSessionConfig(config: Config, extras: SessionExtras): object {
   return {
-    model: "gpt-live-1",
+    model: extras.model,
     instructions: withAdditions(VOICE_PROMPT, VOICE_SERVICES_HINT, extras),
     delegation: {
       type: "responses",
