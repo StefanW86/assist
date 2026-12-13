@@ -54,7 +54,7 @@ Fehler als `{ error }`: `device_required` und `unknown_device` (jeweils mit `dev
 
 **Home Assistant** (über ha-mcp `ha_call_service`, `ha_get_state`): `media_player.play_media` mit `data: { media_content_id: <url>, media_content_type: "music" }`, `media_player.media_stop`, `media_player.volume_set` mit `data: { volume_level: 0–1 }`; Status aus `state`, `attributes.volume_level`.
 
-**radio-browser.info** (geprüft 2026-12-13): `GET https://de1.api.radio-browser.info/json/stations/search?name=<q>&hidebroken=true&order=clickcount&reverse=true&limit=5` mit Kopf `User-Agent`; Antwort ist eine Liste mit `name`, `url_resolved`, `codec`, `hls`, `lastcheckok`.
+**radio-browser.info** (geprüft 2026-12-13): `GET https://de1.api.radio-browser.info/json/stations/search?name=<q>&countrycode=DE&hidebroken=true&order=clickcount&reverse=true&limit=5` mit Kopf `User-Agent`; Antwort ist eine Liste mit `name`, `url_resolved`, `codec`, `hls`, `lastcheckok`.
 
 ## 5. Anforderungen
 **Timer und Wecker**
@@ -81,7 +81,7 @@ Fehler als `{ error }`: `device_required` und `unknown_device` (jeweils mit `dev
 **Radio**
 - **REQ-16** Jedem Gerät ist höchstens ein Media Player zugeordnet (`media_player.<name>`, Kleinbuchstaben, Ziffern, Unterstrich; leer = keiner).
 - **REQ-17** Favoriten: Name (1–40 Zeichen, eindeutig ohne Beachtung der Großschreibung) und Stream-Adresse (`http://` oder `https://`, höchstens 500 Zeichen). Anlegen, ändern, löschen.
-- **REQ-18** `radio_play` sucht den Sender zuerst unter den Favoriten (Vergleich ohne Großschreibung, Leer- und Sonderzeichen: „wdr2“ trifft „WDR 2“; exakter Treffer vor Teiltreffer), sonst bei radio-browser.info: erster Treffer mit `lastcheckok = 1` und `hls = 0`. Kein Treffer → `station_not_found`; Dienst nicht erreichbar, Zeitüberschreitung (5 s) oder unlesbare Antwort → `search_failed`.
+- **REQ-18** `radio_play` sucht den Sender zuerst unter den Favoriten (Vergleich ohne Großschreibung, Leer- und Sonderzeichen: „wdr2“ trifft „WDR 2“; exakter Treffer vor Teiltreffer), sonst bei radio-browser.info unter den Sendern aus Deutschland (`countrycode=DE`): erster Treffer mit `lastcheckok = 1` und `hls = 0`. Kein Treffer → `station_not_found`; Dienst nicht erreichbar, Zeitüberschreitung (5 s) oder unlesbare Antwort → `search_failed`.
 - **REQ-19** Wiedergabe, Stopp und Lautstärke gehen über Home Assistant an den zugeordneten Media Player. Ohne Zuordnung → `no_media_player`; Fehler von Home Assistant → `ha_failed`. Die Entitäts-Liste `HA_ENTITY_ALLOWLIST` gilt für den zugeordneten Media Player nicht.
 - **REQ-20** Status je Gerät: `playing`, `idle` (alles andere Erreichbare) oder `unavailable`; der Sendername ist der zuletzt über Assist gestartete, solange der Zustand `playing` ist (nach einem Neustart des Servers unbekannt).
 
@@ -119,10 +119,10 @@ Fehler als `{ error }`: `device_required` und `unknown_device` (jeweils mit `dev
 | Auslöser | ein `setTimeout` auf den nächsten fälligen Eintrag, höchstens 1 h im Voraus, dann neu prüfen | übersteht Zeitumstellung und lange Wartezeiten ohne Sonderfälle |
 | Datum fürs Modell | Zeile in den Backend-Anweisungen beim Sitzungsaufbau | Sitzungen dauern höchstens Minuten |
 | Sendername im Status | zuletzt gestarteter Sender je Gerät im Speicher des Prozesses | Home Assistant liefert bei Streams keinen verlässlichen Titel |
-| Sendersuche | ein Aufruf ohne Länderfilter, `de1`, bei Netzfehler einmal `de2` | einfach; Favoriten decken Stammsender ab |
+| Sendersuche | ein Aufruf, nur Deutschland (Vorgabe des Nutzers), `de1`, bei Netzfehler einmal `de2` | ausländische Sender gehen über Favoriten |
 | Media Player | Textfeld mit Formatprüfung, keine Auswahl aus HA | ein Wert je Gerät, selten geändert; Tippfehler zeigt `ha_failed` |
 | Aktualisierung der Ansicht | Neuladen alle 5 s, Restzeit läuft im Browser | kein neuer Kanal nötig |
-| Fork | Branch `feat/va-pipecat-ring` von `fork/main`, in eigenem Worktree, Commit im YAML festgenagelt | Arbeitsverzeichnis des Forks hat fremde Änderungen; Merge nach `main` des Forks erst nach Abnahme |
+| Fork | Branch `feat/va-pipecat-ring` von `fork/main` in eigenem Worktree, nach erfolgreichem Kompilieren direkt nach `main` des Forks gemergt (Freigabe des Nutzers), Commit von `main` im YAML festgenagelt | Arbeitsverzeichnis des Forks hat fremde Änderungen |
 | E2E | keine neuen E2E-Tests; bestehende werden an die Navigation angepasst | Wunsch des Nutzers |
 
 **Annahmen ohne Beleg** (Abnahme am Gerät, Abschnitt 10): Home Assistant spielt eine Stream-Adresse per `play_media` auf dem ESPHome-Media-Player (HA wandelt ins FLAC-Format des Geräts). Klingeln während eines laufenden Gesprächs ist hörbar. Ein zweites `ring` während des Klingelns stört nicht.
@@ -148,4 +148,3 @@ Testdaten: jede Testdatei öffnet ihre eigene DB in einem temporären Verzeichni
 
 ## 10. Offene Punkte
 - Abnahme am Gerät durch den Nutzer nach Deploy und Flashen: Timer klingelt nach Ablauf, „Stop“ beendet; zwei Timer kurz nacheinander; Klingeln während eines Gesprächs und während Radio läuft; Wecker; Radio starten/stoppen/Lautstärke per Sprache und in der Ansicht (belegt die Annahmen aus Abschnitt 7).
-- Nach der Abnahme: Branch `feat/va-pipecat-ring` im Fork nach `main` mergen (Entscheidung des Nutzers).
