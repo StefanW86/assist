@@ -286,7 +286,7 @@ describe("Live-Einstellungen und Geräte", () => {
     const { device, token } = (await res.json()) as any;
     expect(token.length).toBeGreaterThanOrEqual(43);
     const list = (await (await s.req("GET", "/api/settings")).json()) as any;
-    expect(list.devices).toEqual([{ id: device.id, name: "Küche", enabled: true, createdAt: expect.any(String) }]);
+    expect(list.devices).toEqual([{ id: device.id, name: "Küche", enabled: true, mediaPlayer: null, createdAt: expect.any(String) }]);
     expect(JSON.stringify(list)).not.toContain(token);
     expect((await s.req("POST", "/api/settings/devices", { name: "küche" })).status).toBe(400);
     expect((await s.req("POST", "/api/settings/devices", { name: "" })).status).toBe(400);
@@ -322,6 +322,59 @@ describe("Live-Einstellungen und Geräte", () => {
   it("ohne Login antworten alle neuen Routen mit 401", async () => {
     const s = await setup();
     for (const [m, p] of [["PUT", "/api/settings/live"], ["POST", "/api/settings/devices"], ["POST", "/api/settings/devices/1/token"], ["PUT", "/api/settings/devices/1"], ["DELETE", "/api/settings/devices/1"]])
+      expect((await s.req(m, p, {}, false)).status).toBe(401);
+  });
+
+  it("Media Player je Gerät: speichern, behalten, leeren, ungültig abweisen", async () => {
+    const s = await setup();
+    const { device } = (await (await s.req("POST", "/api/settings/devices", { name: "Küche" })).json()) as any;
+    const put = (body: unknown) => s.req("PUT", `/api/settings/devices/${device.id}`, { name: "Küche", enabled: true, ...(body as object) });
+    const mediaPlayer = async () => ((await (await s.req("GET", "/api/settings")).json()) as any).devices[0].mediaPlayer;
+
+    expect((await put({ mediaPlayer: "media_player.kueche" })).status).toBe(200);
+    expect(await mediaPlayer()).toBe("media_player.kueche");
+    expect((await put({})).status).toBe(200);
+    expect(await mediaPlayer()).toBe("media_player.kueche");
+    for (const bad of ["light.kueche", "media_player.Küche", 5]) {
+      const res = await put({ mediaPlayer: bad });
+      expect(res.status).toBe(400);
+      expect(((await res.json()) as any).errors.mediaPlayer).toBe("Format: media_player.name");
+    }
+    expect(await mediaPlayer()).toBe("media_player.kueche");
+    expect((await put({ mediaPlayer: "" })).status).toBe(200);
+    expect(await mediaPlayer()).toBeNull();
+  });
+
+  it("Radio-Favoriten: anlegen, prüfen, ändern, löschen", async () => {
+    const s = await setup();
+    const res = await s.req("POST", "/api/settings/radio/favorites", { name: "WDR 2", url: "https://wdr.de/2" });
+    expect(res.status).toBe(201);
+    const fav = (await res.json()) as any;
+    expect(fav).toEqual({ id: expect.any(Number), name: "WDR 2", url: "https://wdr.de/2" });
+    const list = async () => ((await (await s.req("GET", "/api/settings")).json()) as any).radioFavorites;
+    expect(await list()).toEqual([fav]);
+
+    const dup = await s.req("POST", "/api/settings/radio/favorites", { name: "wdr 2", url: "https://x.de" });
+    expect(dup.status).toBe(400);
+    expect(((await dup.json()) as any).errors.name).toBe("Es gibt schon einen Favoriten mit diesem Namen.");
+    for (const url of ["ftp://x", "antenne.de/stream", "http://a.de/" + "x".repeat(490)]) {
+      const bad = await s.req("POST", "/api/settings/radio/favorites", { name: "A", url });
+      expect(bad.status).toBe(400);
+      expect(((await bad.json()) as any).errors.url).toBe("Adresse muss mit http:// oder https:// beginnen.");
+    }
+    expect(((await (await s.req("POST", "/api/settings/radio/favorites", { name: "", url: "http://a.de" })).json()) as any).errors.name).toBe(
+      "Bitte einen Namen angeben (höchstens 40 Zeichen).",
+    );
+
+    const upd = await s.req("PUT", `/api/settings/radio/favorites/${fav.id}`, { name: "WDR 2 Rheinland", url: "http://wdr.de/r" });
+    expect(upd.status).toBe(200);
+    expect(await upd.json()).toEqual({ id: fav.id, name: "WDR 2 Rheinland", url: "http://wdr.de/r" });
+    expect((await s.req("PUT", `/api/settings/radio/favorites/${fav.id}`, { name: "WDR 2 Rheinland", url: "http://wdr.de/r2" })).status).toBe(200);
+    expect((await s.req("PUT", "/api/settings/radio/favorites/999", { name: "A", url: "http://a.de" })).status).toBe(404);
+    expect((await s.req("DELETE", `/api/settings/radio/favorites/${fav.id}`)).status).toBe(204);
+    expect((await s.req("DELETE", `/api/settings/radio/favorites/${fav.id}`)).status).toBe(404);
+    expect(await list()).toEqual([]);
+    for (const [m, p] of [["POST", "/api/settings/radio/favorites"], ["PUT", "/api/settings/radio/favorites/1"], ["DELETE", "/api/settings/radio/favorites/1"]])
       expect((await s.req(m, p, {}, false)).status).toBe(401);
   });
 });

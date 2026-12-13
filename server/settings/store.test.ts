@@ -2,6 +2,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { DatabaseSync } from "node:sqlite";
 import { openSettingsStore, type SettingsStore } from "./store.ts";
 
 const KEY = "ab".repeat(32);
@@ -91,5 +92,22 @@ describe("Live-Einstellungen", () => {
     const store = mem("gpt-6-sol");
     store.setLive({ ...store.getLive(), backendModel: "gpt-6-luna" });
     expect(store.getLive().backendModel).toBe("gpt-6-luna");
+  });
+});
+
+describe("Migration", () => {
+  it("ergänzt devices.media_player in alter DB, auch beim zweiten Öffnen", () => {
+    const dir = mkdtempSync(join(tmpdir(), "assist-store-"));
+    dirs.push(dir);
+    const file = join(dir, "assist.db");
+    const old = new DatabaseSync(file);
+    old.exec(`CREATE TABLE devices (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE COLLATE NOCASE, token_enc TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL);
+      INSERT INTO devices (name, token_enc, created_at) VALUES ('Küche', 'x', '2026-01-01T00:00:00Z')`);
+    old.close();
+    for (let i = 0; i < 2; i++) {
+      const store = openSettingsStore(file, KEY);
+      expect(store.listDevices()).toEqual([{ id: 1, name: "Küche", enabled: true, mediaPlayer: null, createdAt: "2026-01-01T00:00:00Z" }]);
+      store.close();
+    }
   });
 });
