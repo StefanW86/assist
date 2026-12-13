@@ -129,7 +129,8 @@ export function openScheduleStore(file: string, now: () => number) {
       if (!old || old.kind !== input.kind || (!old.weekdays && !old.dueAt)) return null;
       const p = plan(input, now(), deviceExists);
       if ("errors" in p) return p;
-      const f = p.fields;
+      // Nur eine geänderte Dauer startet einen laufenden Timer neu.
+      const f = input.kind === "timer" && old.durationS === input.durationS ? { ...p.fields, dueAt: old.dueAt } : p.fields;
       db.prepare("UPDATE schedule_entries SET device_id = ?, name = ?, duration_s = ?, time = ?, weekdays = ?, enabled = ?, due_at = ? WHERE id = ?").run(
         f.deviceId,
         f.name,
