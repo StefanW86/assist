@@ -8,10 +8,10 @@ test.beforeEach(async ({ page }) => {
 const rand = () => `E2E ${Math.random().toString(36).slice(2, 8)}`;
 const TOKEN = /[\w-]{43,}/;
 
-async function withEndpoint(page: Page) {
+async function withEndpoint(page: Page, deviceEndpoint: string | null = "ws://192.0.2.1:3300/device/ws") {
   await page.route("**/api/settings", async (route) => {
     const res = await route.fetch();
-    await route.fulfill({ response: res, json: { ...(await res.json()), deviceEndpoint: "ws://192.0.2.1:3300/device/ws" } });
+    await route.fulfill({ response: res, json: { ...(await res.json()), deviceEndpoint } });
   });
 }
 
@@ -38,6 +38,7 @@ test("Gerät hinzufügen zeigt die Adresse einmalig", async ({ page }) => {
 
 test("Ohne Geräte-Port zeigt der Dialog nur das Token und den Hinweis", async ({ page }) => {
   const name = rand();
+  await withEndpoint(page, null); // die E2E-Instanzen haben einen Geräte-Port
   try {
     await page.getByRole("button", { name: "Einstellungen" }).click();
     await page.getByLabel("Name des Geräts").fill(name);

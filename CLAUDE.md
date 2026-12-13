@@ -8,7 +8,7 @@ Sprachassistent: React/Vite (`web/`), Hono-Server (`server/`, Node 26), OpenAI L
 | E2E (ein Gerät) | `npm run e2e -- --project=iphone e2e/<datei>` |
 | Prüfen (Typecheck, Unit, E2E) | `scripts/check.sh [e2e-dateien]` |
 
-- E2E: Browser per Docker (`mcr.microsoft.com/playwright:v1.65.1-noble`, startet `scripts/check.sh`), App-Instanzen je Gerät mit eigenem Port/`DATA_DIR` (`E2E_PORT`, `E2E_MCP_PORT`, `PW_PORT`). Kein Linter im Projekt.
+- E2E: Browser per Docker (`mcr.microsoft.com/playwright:v1.65.1-noble`, startet `scripts/check.sh`), App-Instanzen je Gerät mit eigenem Port/`DATA_DIR` (`E2E_PORT`, `E2E_MCP_PORT`, `E2E_LIVE_PORT` Fake-Live 3214, `E2E_DEVICE_PORT` Geräte-Port 3220, iphone +1, `PW_PORT`). Kein Linter im Projekt.
 - Geräte: `desktop` (Chromium 1440×900), `iphone` (WebKit); nur Dunkel. Design: https://claude.ai/artifact/SrxJBkA4H26Nc8keFyQhhv
 - Vorschau: `scripts/preview.sh` (Prod-Build Port 3215 + https-Quick-Tunnel, braucht `.env.preview`, Daten in `data-preview/`), stoppen `scripts/preview.sh stop`.
 - Integration: main, merge

@@ -14,7 +14,7 @@ import { cn } from "@/lib/utils";
 
 const backToVoice = () => (location.hash = "");
 
-export function SettingsScreen({ route, onUnauthorized }: { route: Exclude<Route, { view: "voice" }>; onUnauthorized: () => void }) {
+export function SettingsScreen({ route, onUnauthorized }: { route: Extract<Route, { view: "settings" | "server" }>; onUnauthorized: () => void }) {
   const [data, setData] = useState<SettingsData | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
@@ -108,6 +108,9 @@ export function SettingsScreen({ route, onUnauthorized }: { route: Exclude<Route
                 <Info className="mt-0.5 size-4 shrink-0" />
                 Home Assistant ist fest eingerichtet und erscheint hier nicht. Änderungen gelten ab dem nächsten Gespräch.
               </p>
+              <Button variant="outline" className="h-11 w-full" asChild>
+                <a href="#test">Test und Messung</a>
+              </Button>
               <Button variant="outline" className="h-11 w-full" onClick={logout}>
                 Abmelden
               </Button>
