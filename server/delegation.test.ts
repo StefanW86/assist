@@ -231,6 +231,14 @@ describe("createDelegationHandler: Aufrufe messen", () => {
     ]);
   });
 
+  it("kürzt Namen auf 200 Zeichen (Grenze der Mess-Route)", async () => {
+    const m = measured();
+    const item = { type: "mcp_call", id: "x1", server_label: "m5", name: "a".repeat(300) };
+    await m.handle(inner("response.output_item.added", item));
+    await m.handle(inner("response.output_item.done", item));
+    expect(m.calls[0]!.name).toBe(`m5_${"a".repeat(197)}`);
+  });
+
   it("meldet nichts für Nachrichten und für done ohne added", async () => {
     const m = measured();
     await m.handle(inner("response.output_item.added", { type: "message", id: "n1" }));
