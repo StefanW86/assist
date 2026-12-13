@@ -8,6 +8,7 @@ import type { Config } from "../config.ts";
 import { ConfirmationStore } from "../ha/guard.ts";
 import { openLiveSession } from "../live-ws.ts";
 import { openSettingsStore } from "../settings/store.ts";
+import type { LiveSettings } from "../settings/validate.ts";
 import { createTools } from "../tools.ts";
 import { createConversations, type ConversationRecord } from "./conversation.ts";
 import { startDeviceServer } from "./server.ts";
@@ -26,12 +27,12 @@ const delay = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 type Msg = { at: number; text?: Record<string, unknown>; audio?: Buffer };
 
-async function setup(opts: { sessionMaxS?: number; openLive?: typeof openLiveSession; now?: () => number; haDelayMs?: number } = {}) {
+async function setup(opts: { sessionMaxS?: number; live?: Partial<LiveSettings>; openLive?: typeof openLiveSession; now?: () => number; haDelayMs?: number } = {}) {
   const fake: FakeLive = await startFakeLive();
   cleanup.push(() => fake.close());
   const settings = openSettingsStore(":memory:", KEY);
   cleanup.push(() => settings.close());
-  settings.setLive({ model: "gpt-live-1", followUpS: FOLLOW_UP_S, sessionMaxS: opts.sessionMaxS ?? 60, browserIdleS: 20 });
+  settings.setLive({ ...settings.getLive(), model: "gpt-live-1", backendModel: "gpt-6-sol", followUpS: FOLLOW_UP_S, sessionMaxS: opts.sessionMaxS ?? 60, ...opts.live });
   const config = { openaiApiKey: FAKE_LIVE_KEY, liveWsUrl: fake.url, liveBackendModel: "m", haConfirmEntities: [], haEntityAllowlist: null } as unknown as Config;
   const records: ConversationRecord[] = [];
   // eigene, verstellbare Uhr der Bestätigungen: ein "ja" zählt erst ≥ 1,5 s nach der Rückfrage
@@ -105,7 +106,7 @@ describe("createConversations", () => {
     expect(env.conversations.openCount()).toBe(0);
   });
 
-  it("wake → sofort listening; session.start mit Modell und 24 kHz; Ton vor session.started kommt vollständig und in Reihenfolge an", async () => {
+  it("wake → sofort listening; session.start mit Modell, gespeichertem Backend-Modell und 24 kHz; Ton vor session.started kommt vollständig und in Reihenfolge an", async () => {
     const env = await setup();
     env.fake.options.startDelayMs = 300;
     const dev = await env.device();
@@ -113,8 +114,9 @@ describe("createConversations", () => {
     for (const level of [100, 200, 300]) dev.ws.send(Buffer.from(new Int16Array(320).fill(level).buffer));
     await vi.waitFor(() => expect(dev.lastPhase()).toEqual({ type: "phase", phase: "listening", turn_id: 1 }));
     await vi.waitFor(() => expect(env.fake.sessions[0]?.received[0]?.type).toBe("session.start"));
-    const session = env.fake.sessions[0].received[0].session as { model: string; audio: unknown };
+    const session = env.fake.sessions[0].received[0].session as { model: string; audio: unknown; delegation: { responses: { model: string } } };
     expect(session.model).toBe("gpt-live-1");
+    expect(session.delegation.responses.model).toBe("gpt-6-sol");
     expect(session.audio).toEqual({ format: { type: "audio/pcm", rate: 24000 } });
     expect(env.fake.sessions[0].audio).toHaveLength(0);
     await vi.waitFor(() => expect(Buffer.concat(env.fake.sessions[0].audio).length).toBe(3 * 640 * 1.5));

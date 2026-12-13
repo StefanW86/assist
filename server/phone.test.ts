@@ -61,8 +61,9 @@ describe("phoneSessionConfig", () => {
     s("Immer", "direct", "always");
     s("Direkt", "direct", "writes");
     settings.setPrompt("Ich heiße Stefan.");
-    const config = { liveBackendModel: "m" } as Config;
-    const session = phoneSessionConfig(config, settings) as any;
+    settings.setLive({ ...settings.getLive(), backendModel: "gpt-6-sol" });
+    const session = phoneSessionConfig(settings) as any;
+    expect(session.delegation.responses.model).toBe("gpt-6-sol");
     expect(session.instructions).toContain("- Direkt: Direkt-Text");
     expect(session.instructions).not.toContain("Proxy:");
     expect(session.instructions).not.toContain("Immer:");
@@ -78,7 +79,7 @@ describe("phoneSessionConfig", () => {
     const w = s("w", "writes");
     const n = s("n", "never");
     s("a", "always");
-    const tools = (phoneSessionConfig({ liveBackendModel: "m" } as Config, settings) as any).delegation.responses.tools;
+    const tools = (phoneSessionConfig(settings) as any).delegation.responses.tools;
     expect(tools.some((t: any) => t.type === "function")).toBe(false);
     const mcp = tools.filter((t: any) => t.type === "mcp");
     expect(mcp.map((t: any) => t.server_label).sort()).toEqual([`m${w.id}`, `m${n.id}`]);

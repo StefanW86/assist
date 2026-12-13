@@ -234,7 +234,7 @@ describe("Live-Einstellungen und Geräte", () => {
   it("leere DB: Standardwerte, keine Geräte, kein Geräte-Endpunkt", async () => {
     const s = await setup();
     const body = (await (await s.req("GET", "/api/settings")).json()) as any;
-    expect(body.live).toEqual({ model: "gpt-live-1.1", followUpS: 6, sessionMaxS: 120, browserIdleS: 20 });
+    expect(body.live).toEqual({ model: "gpt-live-1.1", backendModel: "gpt-6-luna", followUpS: 6, sessionMaxS: 120, browserIdleS: 20, deviceGreeting: false, deviceFarewell: false });
     expect(body.devices).toEqual([]);
     expect(body.deviceEndpoint).toBeNull();
   });
@@ -246,12 +246,25 @@ describe("Live-Einstellungen und Geräte", () => {
 
   it("PUT /settings/live: ein Fehler je Feld, gültige Werte werden gespeichert", async () => {
     const s = await setup();
-    const bad = await s.req("PUT", "/api/settings/live", { model: "x", followUpS: 1, sessionMaxS: 601, browserIdleS: 4 });
+    const bad = await s.req("PUT", "/api/settings/live", { model: "x", backendModel: "gpt-5", followUpS: 1, sessionMaxS: 601, browserIdleS: 4, deviceGreeting: "ja" });
     expect(bad.status).toBe(400);
-    expect(Object.keys(((await bad.json()) as any).errors).sort()).toEqual(["browserIdleS", "followUpS", "model", "sessionMaxS"]);
-    const live = { model: "gpt-live-1", followUpS: 2, sessionMaxS: 600, browserIdleS: 300 };
+    expect(Object.keys(((await bad.json()) as any).errors).sort()).toEqual(["backendModel", "browserIdleS", "deviceFarewell", "deviceGreeting", "followUpS", "model", "sessionMaxS"]);
+    const live = { model: "gpt-live-1", backendModel: "gpt-6-sol", followUpS: 2, sessionMaxS: 600, browserIdleS: 300, deviceGreeting: true, deviceFarewell: true };
     expect((await s.req("PUT", "/api/settings/live", live)).status).toBe(204);
     expect(((await (await s.req("GET", "/api/settings")).json()) as any).live).toEqual(live);
+  });
+
+  it("PUT /settings/live: fehlender oder falscher Schalter bzw. fremdes Backend-Modell → 400, nichts gespeichert", async () => {
+    const s = await setup();
+    const before = s.store.getLive();
+    const ok = { ...before, followUpS: 9, deviceGreeting: true, deviceFarewell: true };
+    const { deviceFarewell: _, ...missing } = ok;
+    for (const [body, field] of [[missing, "deviceFarewell"], [{ ...ok, deviceGreeting: 1 }, "deviceGreeting"], [{ ...ok, backendModel: "gpt-live-1" }, "backendModel"]] as const) {
+      const res = await s.req("PUT", "/api/settings/live", body);
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({ errors: { [field]: "Ungültiger Wert." } });
+    }
+    expect(s.store.getLive()).toEqual(before);
   });
 
   it("PUT /settings/live trennt verbundene Geräte nur, wenn sich followUpS ändert", async () => {

@@ -60,11 +60,36 @@ describe("Geräte", () => {
 });
 
 describe("Live-Einstellungen", () => {
+  const defaults = { model: "gpt-live-1.1", backendModel: "gpt-6-luna", followUpS: 6, sessionMaxS: 120, browserIdleS: 20, deviceGreeting: false, deviceFarewell: false };
+
   it("Standardwerte, dann gesetzte Werte", () => {
     const { store } = open();
-    expect(store.getLive()).toEqual({ model: "gpt-live-1.1", followUpS: 6, sessionMaxS: 120, browserIdleS: 20 });
-    const v = { model: "gpt-live-1" as const, followUpS: 3, sessionMaxS: 60, browserIdleS: 10 };
+    expect(store.getLive()).toEqual(defaults);
+    const v = { model: "gpt-live-1" as const, backendModel: "gpt-6-sol" as const, followUpS: 3, sessionMaxS: 60, browserIdleS: 10, deviceGreeting: true, deviceFarewell: false };
     store.setLive(v);
     expect(store.getLive()).toEqual(v);
+  });
+
+  it("Begrüßung und Verabschiedung bleiben über ein Neuöffnen erhalten", () => {
+    const { store, file } = open();
+    store.setLive({ ...store.getLive(), deviceGreeting: true, deviceFarewell: true });
+    store.close();
+    stores.splice(0);
+    const again = openSettingsStore(file, KEY);
+    stores.push(again);
+    expect(again.getLive()).toMatchObject({ deviceGreeting: true, deviceFarewell: true });
+  });
+
+  it("Backend-Modell: ohne gespeicherten Wert der aus der Konfiguration, unbekannter dort → gpt-6-luna", () => {
+    const mem = (fallback?: string) => {
+      const store = openSettingsStore(":memory:", KEY, fallback);
+      stores.push(store);
+      return store;
+    };
+    expect(mem("gpt-6-sol").getLive().backendModel).toBe("gpt-6-sol");
+    expect(mem("gpt-9-unbekannt").getLive().backendModel).toBe("gpt-6-luna");
+    const store = mem("gpt-6-sol");
+    store.setLive({ ...store.getLive(), backendModel: "gpt-6-luna" });
+    expect(store.getLive().backendModel).toBe("gpt-6-luna");
   });
 });

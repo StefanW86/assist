@@ -1,6 +1,6 @@
 # 0004 – Spec: Begrüßung und Verabschiedung am Gerät, Backend-Modell wählbar
 
-- **Status:** Ready · **Datum:** 2026-12-13
+- **Status:** In Progress · **Datum:** 2026-12-13
 - **Quelle:** Interview vom 2026-12-13 · **Fortschritt:** [tasks.json](0004-begruessung-verabschiedung.tasks.json)
 - **Größe:** klein (1 Treffer: externe Integration) → eine Session
 - **Umsetzung:** Skill `stefan:implement`, Branch `feature/0004-begruessung-verabschiedung` von `main`
