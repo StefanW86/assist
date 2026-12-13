@@ -38,7 +38,7 @@ test("Switch springt bei Speicherfehler zurück", async ({ page }) => {
 test("Leerzustand", async ({ page, isMobile }) => {
   test.skip(!isMobile, "nur iphone");
   await page.route("**/api/settings", (r) =>
-    r.request().method() === "GET" ? r.fulfill({ json: { prompt: "", servers: [] } }) : r.continue(),
+    r.request().method() === "GET" ? r.fulfill({ json: { prompt: "", servers: [], live: { model: "gpt-live-1.1", followUpS: 6, sessionMaxS: 120, browserIdleS: 20 }, devices: [], deviceEndpoint: null } }) : r.continue(),
   );
   await page.getByRole("button", { name: "Einstellungen" }).click();
   await expect(page.getByText("Noch keine eigenen Server")).toBeVisible();
@@ -60,7 +60,7 @@ test("Größen auf dem iPhone", async ({ page, isMobile }) => {
   expect(await height(page.getByRole("button", { name: "Einstellungen" }))).toBeGreaterThanOrEqual(44);
   await page.getByRole("button", { name: "Einstellungen" }).click();
   expect(await height(page.getByRole("switch", { name: `${server.name} aktiv` }))).toBeGreaterThanOrEqual(44);
-  expect(await height(page.getByRole("button", { name: "Speichern" }))).toBeGreaterThanOrEqual(44);
+  expect(await height(page.locator("section").filter({ hasText: "Systemprompt" }).getByRole("button", { name: "Speichern" }))).toBeGreaterThanOrEqual(44);
   // iPhone 15 ist 393 px breit; entscheidend ist, dass nichts über den Viewport hinausragt
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
 });

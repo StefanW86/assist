@@ -104,6 +104,8 @@ export const HA_TOOL_DEFS = [
   },
 ];
 
+export const SPEAKER_HINT = "Du läufst auf einem Lautsprecher in der Küche. Antworte in einem kurzen Satz.";
+
 export type PromptServer = { name: string; description: string };
 
 export const VOICE_SERVICES_HINT = "Delegiere an das Backend, wenn der Nutzer etwas aus diesen Diensten wissen oder ändern möchte.";

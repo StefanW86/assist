@@ -1,6 +1,6 @@
 # 0002 – Spec: Geräte-Endpunkt mit GPT Live
 
-- **Status:** Ready · **Datum:** 2026-12-13
+- **Status:** Done · **Datum:** 2026-12-13
 - **Quelle:** [Plan 0002](../plans/0002-geraete-endpunkt-gpt-live.md) · **Fortschritt:** [tasks.json](0002-geraete-endpunkt-gpt-live.tasks.json)
 - **Größe:** groß (11 Aufgaben, 4 Schichten, ≈ 1800 Zeilen, externe Integration OpenAI Live per WebSocket und Geräteprotokoll) → Orchestrator + Subagenten
 - **Umsetzung:** Skill `stefan:implement`, Branch `feature/0002-geraete-endpunkt-gpt-live` von `main`, Repo `~/dev/assist`

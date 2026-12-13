@@ -1,0 +1,323 @@
+import type { Config } from "../config.ts";
+import { createDelegationHandler, createTranscript, DELEGATION_CREATED, INPUT_TRANSCRIPT_DELTA, OUTPUT_TRANSCRIPT_DELTA, SESSION_CLOSED } from "../delegation.ts";
+import { sessionFromSettings } from "../live.ts";
+import { type LiveEnd, openLiveSession } from "../live-ws.ts";
+import { SPEAKER_HINT } from "../prompt.ts";
+import type { SettingsStore } from "../settings/store.ts";
+import type { Tools } from "../tools.ts";
+import type { Round } from "../measure/store.ts";
+import { createUpsampler, rms } from "./audio.ts";
+import { error, interrupt, phase } from "./protocol.ts";
+import type { DeviceLink } from "./server.ts";
+import { createWatchdog } from "./watchdog.ts";
+
+const LOUD_RMS = 500;
+const ANSWER_END_SILENCE_MS = 600;
+const PRE_START_BUFFER_MS = 10_000;
+const IDLE_GRACE_MS = 1500;
+const WATCHDOG_GRACE_MS = 10_000;
+const SESSION_STARTED = "session.started";
+const OUTPUT_AUDIO_DELTA = "session.output_audio.delta";
+
+export type EndReason = "follow_up_expired" | "stop" | "disconnect" | "error" | "limit" | "watchdog" | "shutdown";
+export type ConversationRecord = {
+  deviceName: string;
+  startedAt: string;
+  endedAt: string;
+  billedSeconds: number | null;
+  wallSeconds: number;
+  setupMs: number | null;
+  endReason: EndReason;
+  overLimit: boolean;
+  rounds: Round[];
+};
+
+type LiveEvent = { type?: string; delta?: string };
+type Conversation = { readonly deviceId: number; readonly ending: boolean; wake(): void; input(pcm16k: Buffer): void; bargeIn(): void; end(reason: EndReason): Promise<void> };
+
+/** One conversation per device = one GPT Live session, opened only on `wake`. */
+export function createConversations({
+  settings,
+  config,
+  tools,
+  openLive = openLiveSession,
+  now = Date.now,
+  onEnd,
+}: {
+  settings: SettingsStore;
+  config: Config;
+  tools: Pick<Tools, "callTool" | "approve" | "addUtterance" | "loadSession">;
+  openLive?: typeof openLiveSession;
+  now?: () => number;
+  onEnd: (record: ConversationRecord) => void;
+}) {
+  const open = new Set<Conversation>();
+  // wake wartet nie auf MCP-Server: die Sitzung nimmt den zuletzt geladenen Stand, anfangs keinen
+  let loaded: Awaited<ReturnType<Tools["loadSession"]>> | undefined;
+  let loadRun = 0;
+  const reload = () => {
+    const run = ++loadRun;
+    void tools.loadSession().then(
+      (r) => void (run === loadRun && (loaded = r)),
+      (e) => console.warn("MCP-Server laden fehlgeschlagen:", e instanceof Error ? e.message : e),
+    );
+  };
+  const buildSession = () => ({
+    ...sessionFromSettings(config, settings, loaded ?? { servers: [], tools: [] }, SPEAKER_HINT),
+    audio: { format: { type: "audio/pcm", rate: 24000 } },
+  });
+  const watchdog = createWatchdog({ now, limitMs: () => settings.getLive().sessionMaxS * 1000 + WATCHDOG_GRACE_MS });
+
+  function start(link: DeviceLink, turnId: () => number, done: (c: Conversation) => void): Conversation {
+    const wakeAt = now();
+    const upsample = createUpsampler();
+    let pending: { at: number; pcm: Buffer }[] = [];
+    let startedAt: number | null = null;
+    let reason: EndReason | null = null;
+    let overLimit = false;
+    let closing: Promise<void> | undefined;
+    let speaking = false;
+    let discarding = false;
+    let delegating = false;
+    let followUp = false;
+    let silentSince: number | null = null;
+    let lastLoudInputAt: number | null = null;
+    let idleTimer: NodeJS.Timeout | undefined;
+    let limitTimer: NodeJS.Timeout | undefined;
+    const rounds: Round[] = [];
+    // Kam der Ton vor dem finalen Nutzer-Transkript, wartet die Latenz hier auf ihre Runde.
+    let pendingFirstAudioMs: number | null = null;
+    let roundAt = -1;
+    const addRound = (user: string) => {
+      rounds.push({ user, assistant: "", firstAudioMs: pendingFirstAudioMs, tools: [] });
+      pendingFirstAudioMs = null;
+      roundAt = now();
+      return rounds[rounds.length - 1];
+    };
+    const round = () => rounds.at(-1) ?? addRound("");
+
+    const setPhase = (name: string, extra?: Record<string, unknown>) => link.send(phase(name, turnId(), extra));
+    const pauseIdle = () => clearTimeout(idleTimer);
+    const restartIdle = () => {
+      pauseIdle();
+      if (speaking || delegating || reason) return;
+      idleTimer = setTimeout(() => void end("follow_up_expired"), settings.getLive().followUpS * 1000 + IDLE_GRACE_MS);
+    };
+    const prunePending = () => {
+      const oldest = now() - PRE_START_BUFFER_MS;
+      while (pending.length && pending[0].at < oldest) pending.shift();
+    };
+
+    function end(r: EndReason) {
+      if (closing) return closing;
+      reason = r;
+      clearTimeout(idleTimer);
+      clearTimeout(limitTimer);
+      setPhase("idle");
+      return (closing = live.close());
+    }
+
+    function bargeIn() {
+      if (reason) return;
+      link.send(interrupt("barge_in", turnId()));
+      speaking = false;
+      followUp = false;
+      discarding = true;
+      silentSince = null;
+      restartIdle();
+    }
+
+    function answerEnd() {
+      if (delegating) return setPhase("thinking");
+      followUp = true;
+      setPhase("listening", { follow_up: true });
+      restartIdle();
+    }
+
+    // RMS steers only the device phases; GPT Live streams silence continuously and has no "answer done" event.
+    function output(pcm: Buffer) {
+      const t = now();
+      const loud = rms(pcm) >= LOUD_RMS;
+      if (loud) silentSince = null;
+      else silentSince ??= t;
+      const answerOver = silentSince !== null && t - silentSince >= ANSWER_END_SILENCE_MS;
+      if (discarding) {
+        discarding = !answerOver;
+        return;
+      }
+      if (loud && !speaking) {
+        speaking = true;
+        followUp = false;
+        if (lastLoudInputAt !== null) {
+          const ms = Math.max(0, t - lastLoudInputAt);
+          // Die Runde dieser Äußerung gehört nur dazu, wenn sie nach dem letzten lauten Mikrofon-Paket entstand.
+          if (roundAt >= lastLoudInputAt) rounds[rounds.length - 1].firstAudioMs ??= ms;
+          else pendingFirstAudioMs = ms;
+        }
+        pauseIdle();
+        setPhase("speaking");
+      }
+      if (!speaking) return;
+      link.sendAudio(pcm);
+      if (answerOver) {
+        speaking = false;
+        answerEnd();
+      }
+    }
+
+    const user = createTranscript(INPUT_TRANSCRIPT_DELTA, [OUTPUT_TRANSCRIPT_DELTA, DELEGATION_CREATED, SESSION_CLOSED], (text, final) => {
+      if (!final) return;
+      tools.addUtterance(text);
+      addRound(text);
+    });
+    const assistant = createTranscript(OUTPUT_TRANSCRIPT_DELTA, [INPUT_TRANSCRIPT_DELTA, SESSION_CLOSED], (text, final) => {
+      if (!final) return;
+      const r = round();
+      r.assistant = r.assistant ? `${r.assistant} ${text}` : text;
+    });
+    // Ein "ja" muss im Bestätigungsspeicher sein, bevor confirm_action bzw. eine Freigabe geprüft wird.
+    const delegation = createDelegationHandler(
+      (msg) => !reason && live.send(msg),
+      async (name, args) => {
+        user.end();
+        const t0 = now();
+        const result = await tools.callTool(name, args as Record<string, unknown>);
+        round().tools.push({ name, ms: now() - t0 });
+        return result;
+      },
+      // Der Handler kennt offene Aufrufe und ausstehende response.create; ein response.completed allein beendet nichts.
+      (active) => {
+        delegating = active;
+        if (active) pauseIdle();
+        else restartIdle();
+      },
+      async (req) => {
+        user.end();
+        return tools.approve(req);
+      },
+    );
+
+    function onEvent(raw: unknown) {
+      if (reason) return;
+      const e = raw as LiveEvent;
+      user.handle(e);
+      assistant.handle(e);
+      delegation(e).catch((err) => console.warn("Delegation fehlgeschlagen:", err instanceof Error ? err.message : err));
+      if (e.type === SESSION_STARTED) {
+        startedAt = now();
+        prunePending();
+        for (const p of pending) live.appendAudio(p.pcm);
+        pending = [];
+        limitTimer = setTimeout(() => {
+          if (speaking) link.send(interrupt("stopped", turnId()));
+          void end("limit");
+        }, settings.getLive().sessionMaxS * 1000);
+      } else if (e.type === OUTPUT_AUDIO_DELTA) {
+        output(Buffer.from(String(e.delta), "base64"));
+      } else if (e.type === INPUT_TRANSCRIPT_DELTA) {
+        if (speaking) return bargeIn();
+        if (followUp) setPhase("listening");
+        followUp = false;
+        restartIdle();
+      } else if (e.type === DELEGATION_CREATED) {
+        if (speaking) return;
+        followUp = false;
+        setPhase("thinking");
+      }
+    }
+
+    function finished(liveEnd: LiveEnd) {
+      clearTimeout(idleTimer);
+      clearTimeout(limitTimer);
+      watchdog.delete(watched);
+      open.delete(self);
+      if (!reason) {
+        reason = "error";
+        if (startedAt === null) link.send(error("session_failed", "Sitzung konnte nicht gestartet werden", turnId()));
+        setPhase("idle");
+      }
+      done(self);
+      reload();
+      user.end();
+      assistant.end();
+      const endedAt = now();
+      onEnd({
+        deviceName: settings.listDevices().find((d) => d.id === link.device.id)?.name ?? link.device.name,
+        startedAt: new Date(wakeAt).toISOString(),
+        endedAt: new Date(endedAt).toISOString(),
+        billedSeconds: liveEnd.billedSeconds,
+        wallSeconds: (endedAt - wakeAt) / 1000,
+        setupMs: startedAt === null ? null : startedAt - wakeAt,
+        endReason: reason,
+        overLimit,
+        rounds,
+      });
+    }
+
+    const live = openLive({ url: config.liveWsUrl, apiKey: config.openaiApiKey, session: buildSession(), onEvent, onEnd: finished });
+    const watched = {
+      startedAt: wakeAt,
+      terminate() {
+        if (!reason) setPhase("idle");
+        reason = "watchdog";
+        overLimit = true;
+        live.terminate();
+      },
+    };
+    watchdog.add(watched);
+
+    const self: Conversation = {
+      deviceId: link.device.id,
+      get ending() {
+        return reason !== null;
+      },
+      wake() {
+        followUp = false;
+        restartIdle();
+      },
+      input(pcm16k) {
+        if (reason) return;
+        if (rms(pcm16k) >= LOUD_RMS) lastLoudInputAt = now();
+        const pcm = upsample(pcm16k);
+        if (startedAt !== null) return live.appendAudio(pcm);
+        pending.push({ at: now(), pcm });
+        prunePending();
+      },
+      bargeIn,
+      end,
+    };
+    open.add(self);
+    restartIdle();
+    return self;
+  }
+
+  const lastWake = new Map<number, number>();
+  return {
+    attach(link: DeviceLink) {
+      reload();
+      let turnId = 0;
+      let conv: Conversation | null = null;
+      link.on("message", (msg) => {
+        if (msg === "wake") {
+          lastWake.set(link.device.id, now());
+          turnId++;
+          link.send(phase("listening", turnId));
+          if (conv && !conv.ending) return conv.wake();
+          conv = start(link, () => turnId, (c) => void (conv === c && (conv = null)));
+          return;
+        }
+        if (!conv) return;
+        if (msg === "interrupt") conv.bargeIn();
+        else void conv.end(msg === "flush" ? "follow_up_expired" : "stop");
+      });
+      link.on("audio", (pcm) => conv?.input(pcm));
+      link.on("close", () => void conv?.end("disconnect"));
+    },
+    openCount: () => open.size,
+    deviceState: (id: number) => ({
+      lastWakeAt: lastWake.has(id) ? new Date(lastWake.get(id)!).toISOString() : null,
+      sessionOpen: [...open].some((c) => c.deviceId === id),
+    }),
+    closeAll: async (reason: EndReason) => void (await Promise.all([...open].map((c) => c.end(reason)))),
+  };
+}

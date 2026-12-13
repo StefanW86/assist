@@ -1,13 +1,196 @@
-{"spec": "docs/specs/0002-geraete-endpunkt-gpt-live.md", "mode": "large", "tasks": [
-  {"id": "T01", "title": "Fundament: Schema, Einstellungen-API, Konfiguration", "dependsOn": [], "requirements": ["REQ-03", "REQ-26", "REQ-31"], "model": "sonnet", "status": "todo", "commit": null, "notes": ""},
-  {"id": "T02", "title": "Werkzeuge ohne HTTP, Delegation geteilt", "dependsOn": [], "requirements": ["REQ-19"], "model": "sonnet", "status": "todo", "commit": null, "notes": ""},
-  {"id": "T03", "title": "GPT-Live-Sitzung per WebSocket", "dependsOn": ["T01"], "requirements": ["REQ-07", "REQ-14", "REQ-17", "REQ-29"], "model": "opus", "status": "todo", "commit": null, "notes": ""},
-  {"id": "T04", "title": "Geräte-Port, Anmeldung, Protokoll", "dependsOn": ["T01"], "requirements": ["REQ-01", "REQ-02", "REQ-04", "REQ-05", "REQ-06"], "model": "opus", "status": "todo", "commit": null, "notes": ""},
-  {"id": "T05", "title": "Gesprächsablauf und Ton", "dependsOn": ["T03", "T04"], "requirements": ["REQ-07", "REQ-08", "REQ-09", "REQ-10", "REQ-11", "REQ-12", "REQ-13", "REQ-14", "REQ-15", "REQ-16", "REQ-17"], "model": "opus", "status": "todo", "commit": null, "notes": ""},
-  {"id": "T06", "title": "Werkzeuge und Bestätigung auf dem Geräte-Weg", "dependsOn": ["T02", "T05"], "requirements": ["REQ-18", "REQ-19", "REQ-20", "REQ-21", "REQ-22"], "model": "opus", "status": "todo", "commit": null, "notes": ""},
-  {"id": "T07", "title": "Messung speichern, /api/test", "dependsOn": ["T06"], "requirements": ["REQ-27", "REQ-28", "REQ-29", "REQ-30"], "model": "sonnet", "status": "todo", "commit": null, "notes": ""},
-  {"id": "T08", "title": "Kostenschutz im Browser", "dependsOn": ["T07"], "requirements": ["REQ-23", "REQ-24", "REQ-25", "REQ-26", "REQ-28", "REQ-29"], "model": "sonnet", "status": "todo", "commit": null, "notes": ""},
-  {"id": "T09", "title": "Einstellungen: Sprachsitzung und Geräte", "dependsOn": ["T01"], "requirements": ["REQ-03", "REQ-31"], "model": "sonnet", "status": "todo", "commit": null, "notes": ""},
-  {"id": "T10", "title": "Testseite", "dependsOn": ["T07", "T09"], "requirements": ["REQ-30"], "model": "sonnet", "status": "todo", "commit": null, "notes": ""},
-  {"id": "T11", "title": "Compose, Doku, Abnahmeliste", "dependsOn": ["T08", "T10"], "requirements": ["REQ-32"], "model": "sonnet", "status": "todo", "commit": null, "notes": ""}
-], "closing": {"status": "todo", "notes": ""}}
+{
+ "spec": "docs/specs/0002-geraete-endpunkt-gpt-live.md",
+ "mode": "large",
+ "tasks": [
+  {
+   "id": "T01",
+   "title": "Fundament: Schema, Einstellungen-API, Konfiguration",
+   "dependsOn": [],
+   "requirements": [
+    "REQ-03",
+    "REQ-26",
+    "REQ-31"
+   ],
+   "model": "sonnet",
+   "status": "done",
+   "commit": "916474c",
+   "notes": "Low: server/settings/routes.test.ts GET /api/settings prüft mit toMatchObject statt toEqual samt neuer Felder"
+  },
+  {
+   "id": "T02",
+   "title": "Werkzeuge ohne HTTP, Delegation geteilt",
+   "dependsOn": [],
+   "requirements": [
+    "REQ-19"
+   ],
+   "model": "sonnet",
+   "status": "done",
+   "commit": "032bf10",
+   "notes": ""
+  },
+  {
+   "id": "T03",
+   "title": "GPT-Live-Sitzung per WebSocket",
+   "dependsOn": [
+    "T01"
+   ],
+   "requirements": [
+    "REQ-07",
+    "REQ-14",
+    "REQ-17",
+    "REQ-29"
+   ],
+   "model": "opus",
+   "status": "done",
+   "commit": "91c872f",
+   "notes": "Low: server/live-ws.ts message-Handler JSON.parse ohne try/catch"
+  },
+  {
+   "id": "T04",
+   "title": "Geräte-Port, Anmeldung, Protokoll",
+   "dependsOn": [
+    "T01"
+   ],
+   "requirements": [
+    "REQ-01",
+    "REQ-02",
+    "REQ-04",
+    "REQ-05",
+    "REQ-06"
+   ],
+   "model": "opus",
+   "status": "done",
+   "commit": "5ad51bb",
+   "notes": "Low: server/device/server.test.ts Ping-Test: Fake-Timer erfassen keine Socket-Timeouts"
+  },
+  {
+   "id": "T05",
+   "title": "Gesprächsablauf und Ton",
+   "dependsOn": [
+    "T03",
+    "T04"
+   ],
+   "requirements": [
+    "REQ-07",
+    "REQ-08",
+    "REQ-09",
+    "REQ-10",
+    "REQ-11",
+    "REQ-12",
+    "REQ-13",
+    "REQ-14",
+    "REQ-15",
+    "REQ-16",
+    "REQ-17"
+   ],
+   "model": "opus",
+   "status": "done",
+   "commit": "cdb8f5e",
+   "notes": "Low: server/device/conversation.ts:162 Delegation endet beim ersten response.completed (in T06 prüfen); conversation.ts:221 wake während speaking setzt speaking/discarding nicht zurück"
+  },
+  {
+   "id": "T06",
+   "title": "Werkzeuge und Bestätigung auf dem Geräte-Weg",
+   "dependsOn": [
+    "T02",
+    "T05"
+   ],
+   "requirements": [
+    "REQ-18",
+    "REQ-19",
+    "REQ-20",
+    "REQ-21",
+    "REQ-22"
+   ],
+   "model": "opus",
+   "status": "done",
+   "commit": "e7fe3ca",
+   "notes": "Low: server/device/conversation.ts:56 reload: gleichzeitige loadSession-Läufe, älterer kann neueren Stand überschreiben. Geteilter ConfirmationStore über Geräte ist akzeptiertes Risiko (Spec 1)."
+  },
+  {
+   "id": "T07",
+   "title": "Messung speichern, /api/test",
+   "dependsOn": [
+    "T06"
+   ],
+   "requirements": [
+    "REQ-27",
+    "REQ-28",
+    "REQ-29",
+    "REQ-30"
+   ],
+   "model": "sonnet",
+   "status": "done",
+   "commit": "2dd3915",
+   "notes": "Low: server/app.ts bodyLimit 64 KB kann maximales POST /api/conversations (50 Runden x 2 x 2000 Zeichen) mit 413 ablehnen"
+  },
+  {
+   "id": "T08",
+   "title": "Kostenschutz im Browser",
+   "dependsOn": [
+    "T07"
+   ],
+   "requirements": [
+    "REQ-23",
+    "REQ-24",
+    "REQ-25",
+    "REQ-26",
+    "REQ-28",
+    "REQ-29"
+   ],
+   "model": "sonnet",
+   "status": "done",
+   "commit": "a441820",
+   "notes": "Low: server/mcp/proxy.test.ts:81 toMatchObject statt toEqual mit limits"
+  },
+  {
+   "id": "T09",
+   "title": "Einstellungen: Sprachsitzung und Geräte",
+   "dependsOn": [
+    "T01"
+   ],
+   "requirements": [
+    "REQ-03",
+    "REQ-31"
+   ],
+   "model": "sonnet",
+   "status": "done",
+   "commit": "328aa48",
+   "notes": "Low: web/components/settings/DeviceList.tsx:110 Button Gerät hinzufügen 4 px tiefer als Feld; DeviceAddressDialog.tsx:19 clipboard.writeText ohne Fehlerbehandlung (http im LAN)"
+  },
+  {
+   "id": "T10",
+   "title": "Testseite",
+   "dependsOn": [
+    "T07",
+    "T09"
+   ],
+   "requirements": [
+    "REQ-30"
+   ],
+   "model": "sonnet",
+   "status": "done",
+   "commit": "6ebb622",
+   "notes": "Sichtprüfung (Screenshot je Gerät) offen, im UI-Walk des Abschlusses"
+  },
+  {
+   "id": "T11",
+   "title": "Compose, Doku, Abnahmeliste",
+   "dependsOn": [
+    "T08",
+    "T10"
+   ],
+   "requirements": [
+    "REQ-32"
+   ],
+   "model": "sonnet",
+   "status": "done",
+   "commit": "7b804f5",
+   "notes": ""
+  }
+ ],
+ "closing": {
+  "status": "done",
+  "notes": "T01–T11 done. Code-Review (9 Befunde: 8 behoben, 1 offen als Entscheidung: Geräte-Leerlauf während langer Äußerung, REQ-11), Security-Review ohne Befunde, UI-Walk (Umbenennen ergänzt, Kennzahl – statt 0 ms). Abschluss: check.sh grün (Vitest 296, E2E 67 bestanden/19 übersprungen, desktop+iphone, 4 Worker), frischer Clone inkl. Docker grün, Vorschau Port 3215. Offene Lows: DeviceList Button 4 px versetzt und gesperrte Karte ausgegraut, Kopieren ohne Fehlerbehandlung, Testseite zeigt bei Ladefehler Altdaten, wake während speaking, Socket nach Close-Frist nicht hart beendet, close() bis 4 s. Vor Merge: DEVICE_PORT/DEVICE_BIND in ~/assist/.env."
+ }
+}

@@ -7,18 +7,19 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { postJson, UnauthorizedError } from "@/lib/api";
 import { connectLive } from "@/lib/live";
+import { createSessionGuard } from "@/lib/sessionGuard";
 import { acquire, release } from "@/lib/wakeLock";
 
 type Live = Awaited<ReturnType<typeof connectLive>>;
 const STATUS = { idle: "Bereit", connecting: "Verbinde …", connected: "Hört zu" };
-const IDLE_MS = 5 * 60 * 1000;
+const EXPIRED = { idle: "Gespräch wegen Inaktivität beendet", limit: "Gespräch nach 10 Minuten beendet" };
 
 export function VoiceScreen({ onUnauthorized }: { onUnauthorized: () => void }) {
   const live = useRef<Live | null>(null);
   const [status, setStatus] = useState<keyof typeof STATUS>("idle");
   const [streams, setStreams] = useState<{ mic?: MediaStream; remote?: MediaStream; audio?: AudioContext }>({});
   const audioCtx = useRef<AudioContext | null>(null);
-  const idle = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const guard = useRef<ReturnType<typeof createSessionGuard>>(undefined);
   const [working, setWorking] = useState(false);
   const [user, setUser] = useState("");
   const [assistant, setAssistant] = useState("");
@@ -28,7 +29,7 @@ export function VoiceScreen({ onUnauthorized }: { onUnauthorized: () => void }) 
 
   const session = useRef(0);
   const cleanup = () => {
-    clearTimeout(idle.current);
+    guard.current?.stop();
     void audioCtx.current?.close();
     audioCtx.current = null;
   };
@@ -46,7 +47,7 @@ export function VoiceScreen({ onUnauthorized }: { onUnauthorized: () => void }) 
 
   async function toggle() {
     if (live.current) {
-      live.current.close(); // kein Auto-Reconnect: danach bleibt es bei „Bereit“
+      live.current.close("user"); // kein Auto-Reconnect: danach bleibt es bei „Bereit“
       return reset();
     }
     // iOS: AudioContext nur innerhalb der Klick-Geste anlegen, also vor dem ersten await
@@ -63,33 +64,41 @@ export function VoiceScreen({ onUnauthorized }: { onUnauthorized: () => void }) 
     // Events eines alten Gesprächs (z. B. dessen verzögertes „closed“) dürfen das neue nicht beenden.
     const id = ++session.current;
     const mine = () => id === session.current;
-    const armIdle = () => {
-      clearTimeout(idle.current);
-      idle.current = setTimeout(() => {
-        if (!mine()) return;
-        setError("Gespräch wegen Inaktivität beendet");
-        live.current?.close();
-        reset();
-      }, IDLE_MS);
-    };
     try {
       const l = await connectLive({
         onState: (s) => mine() && (s === "closed" ? reset() : setStatus(s)),
         onUserText: (t) => {
           if (!mine()) return;
-          armIdle();
+          guard.current?.activity();
           setUser(t);
           setAssistant("");
         },
-        onAssistantText: (t) => mine() && setAssistant(t),
-        onWorking: (w) => mine() && setWorking(w),
+        onAssistantText: (t) => {
+          if (!mine()) return;
+          guard.current?.activity();
+          setAssistant(t);
+        },
+        onWorking: (w) => {
+          if (!mine()) return;
+          guard.current?.setWorking(w);
+          setWorking(w);
+        },
         onError: (msg) => mine() && setError(msg),
         onUnreachable: (names) => mine() && setUnreachable(names),
       });
-      if (!mine()) return l.close(); // während des Verbindens verworfen (Unmount)
+      if (!mine()) return l.close("user"); // während des Verbindens verworfen (Unmount)
       live.current = l;
       setStreams({ mic: l.micStream, remote: l.remoteStream, audio });
-      armIdle();
+      guard.current = createSessionGuard({
+        idleMs: l.limits.idleS * 1000,
+        maxMs: l.limits.maxS * 1000,
+        onExpire: (reason) => {
+          if (!mine()) return;
+          setError(EXPIRED[reason]);
+          l.close(reason);
+          reset();
+        },
+      });
       void acquire();
     } catch (e) {
       // den Fehlertext hat connectLive schon über onError gemeldet
@@ -97,15 +106,24 @@ export function VoiceScreen({ onUnauthorized }: { onUnauthorized: () => void }) 
     }
   }
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    const hide = () => {
+      if (!live.current) return;
+      live.current.close("hidden");
+      reset();
+    };
+    const onVisibility = () => document.hidden && hide();
+    addEventListener("pagehide", hide);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      removeEventListener("pagehide", hide);
+      document.removeEventListener("visibilitychange", onVisibility);
       session.current++;
-      live.current?.close();
+      live.current?.close("user");
       cleanup();
       release();
-    },
-    [],
-  );
+    };
+  }, []);
 
   const active = status === "connected";
   return (
@@ -129,7 +147,7 @@ export function VoiceScreen({ onUnauthorized }: { onUnauthorized: () => void }) 
         </p>
       )}
       <div className="mt-[14vh]">
-        <Waveform mode={working ? "working" : active ? "user" : "idle"} micStream={streams.mic} remoteStream={streams.remote} audio={streams.audio} />
+        <Waveform mode={working ? "working" : active ? "user" : "idle"} micStream={streams.mic} remoteStream={streams.remote} audio={streams.audio} onSpeaking={(on) => guard.current?.setSpeaking(on)} />
       </div>
       <div className="mt-6 min-h-0 flex-1 overflow-hidden">
         <Subtitles user={user} assistant={assistant} />

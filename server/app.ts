@@ -4,32 +4,50 @@ import { authRoutes, requireAuth } from "./auth.ts";
 import type { Config } from "./config.ts";
 import type { McpClient } from "./mcp/client.ts";
 import { ConfirmationStore } from "./ha/guard.ts";
-import { haRoutes } from "./ha/routes.ts";
-import { approvalRoutes } from "./mcp/approval.ts";
-import { createMcpProxy } from "./mcp/proxy.ts";
-import { buildSessionConfig, type LiveClient } from "./live.ts";
+import { type LiveClient, sessionFromSettings } from "./live.ts";
+import type { DeviceServer } from "./device/server.ts";
+import { type DeviceActivity, measureRoutes } from "./measure/routes.ts";
+import type { MeasureStore } from "./measure/store.ts";
 import { callRoutes } from "./phone.ts";
 import { settingsRoutes } from "./settings/routes.ts";
 import type { SettingsStore } from "./settings/store.ts";
+import { createTools, type Tools } from "./tools.ts";
 
-export type AppDeps = { config: Config; live: LiveClient; ha: Pick<McpClient, "callTool">; settings: SettingsStore; now?: () => number };
+export type AppDeps = {
+  config: Config;
+  live: LiveClient;
+  ha: Pick<McpClient, "callTool">;
+  settings: SettingsStore;
+  now?: () => number;
+  onDeviceChanged?: (id: number) => void;
+  tools?: Tools; // mit dem Geräte-Weg geteilt
+  measure?: MeasureStore;
+  devices?: Pick<DeviceServer, "status">;
+  conversations?: DeviceActivity;
+};
+
+const BROWSER_MAX_S = 600;
+const BODY_LIMIT = 64 * 1024;
+// 50 Runden × (2 × 2000 Zeichen, bis 3 Byte je Zeichen, + bis zu 50 Werkzeuge) laut Schema
+const CONVERSATION_BODY_LIMIT = 4 * 1024 * 1024;
+const limit = (maxSize: number) => bodyLimit({ maxSize, onError: (c) => c.body(null, 413) });
+const defaultLimit = limit(BODY_LIMIT);
+const conversationLimit = limit(CONVERSATION_BODY_LIMIT);
 
 export function createApp(deps: AppDeps): Hono {
   const now = deps.now ?? Date.now;
-  const store = new ConfirmationStore(now);
-  const proxy = createMcpProxy(deps.settings, store);
+  const tools = deps.tools ?? createTools({ ha: deps.ha, config: deps.config, settings: deps.settings, store: new ConfirmationStore(now) });
   const app = new Hono();
-  app.use("/api/*", bodyLimit({ maxSize: 64 * 1024, onError: (c) => c.body(null, 413) }));
+  app.use("/api/*", (c, next) => (c.req.path === "/api/conversations" ? conversationLimit : defaultLimit)(c, next));
   app.use("/api/*", requireAuth(deps.config, now, ["/api/login", "/api/me", "/api/logout"]));
   app.route("/api", authRoutes(deps.config, now));
   app.post("/api/session", async (c) => {
     const body = await c.req.json().catch(() => null);
     if (typeof body?.sdp !== "string" || !body.sdp) return c.json({ error: "invalid_sdp" }, 400);
-    const { servers, tools, unreachable } = await proxy.loadSession();
-    const withTokens = servers.map((s) => ({ ...s, token: deps.settings.getServerSecret(s.id) }));
+    const loaded = await tools.loadSession();
     try {
-      const { id, sdp } = await deps.live.create(buildSessionConfig(deps.config, { promptAddition: deps.settings.getPrompt(), servers: withTokens, tools }), body.sdp);
-      return c.json({ sdp, id, unreachable });
+      const { id, sdp } = await deps.live.create(sessionFromSettings(deps.config, deps.settings, loaded), body.sdp);
+      return c.json({ sdp, id, unreachable: loaded.unreachable, limits: { idleS: deps.settings.getLive().browserIdleS, maxS: BROWSER_MAX_S } });
     } catch (e) {
       // only the status: upstream messages may echo (masked) key material
       console.error("live session create failed", (e as { status?: number })?.status ?? "");
@@ -37,9 +55,11 @@ export function createApp(deps: AppDeps): Hono {
     }
   });
   app.route("/", callRoutes(deps.config, deps.settings));
-  app.route("/api", haRoutes(deps.ha, deps.config, store));
-  app.route("/api", proxy.routes);
-  app.route("/api", approvalRoutes(deps.settings, store));
-  app.route("/api", settingsRoutes(deps.settings));
+  app.route("/api", tools.routes);
+  app.route("/api", settingsRoutes(deps.settings, deps.config, deps.onDeviceChanged));
+  if (deps.measure) {
+    const devices = deps.devices ?? { status: () => [] };
+    app.route("/api", measureRoutes({ store: deps.measure, settings: deps.settings, devices, conversations: deps.conversations ?? { deviceState: () => ({ lastWakeAt: null, sessionOpen: false }) }, now }));
+  }
   return app;
 }

@@ -33,15 +33,20 @@ export function Waveform({
   micStream,
   remoteStream,
   audio,
+  onSpeaking,
 }: {
   mode: WaveMode;
   micStream?: MediaStream;
   remoteStream?: MediaStream;
   audio?: AudioContext;
+  /** Meldet, ob Nutzer oder Assistent gerade hörbar sprechen (Wechsel, nicht jedes Bild). */
+  onSpeaking?: (speaking: boolean) => void;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const modeRef = useRef(mode);
   modeRef.current = mode;
+  const speakingRef = useRef(onSpeaking);
+  speakingRef.current = onSpeaking;
 
   useEffect(() => {
     const canvas = canvasRef.current!;
@@ -52,6 +57,7 @@ export function Waveform({
     let remote: AnalyserNode | null = null;
     const buf = new Float32Array(1024);
     let amp = 0;
+    let speaking = false;
     let raf = 0;
 
     const frame = (now: number) => {
@@ -77,6 +83,8 @@ export function Waveform({
         : m === "user" ? Math.min(1, 0.15 + micLevel * GAIN)
         : m === "working" ? 0.28 + 0.14 * Math.sin(t * 2.4)
         : 0.035;
+      const nowSpeaking = m === "assistant" || m === "user";
+      if (nowSpeaking !== speaking) speakingRef.current?.((speaking = nowSpeaking));
       amp += (target - amp) * 0.12;
 
       const color = COLORS[m];
@@ -109,6 +117,7 @@ export function Waveform({
 
     return () => {
       cancelAnimationFrame(raf);
+      if (speaking) speakingRef.current?.(false);
       sources.forEach((s) => s.disconnect());
     };
   }, [audio, micStream, remoteStream]);

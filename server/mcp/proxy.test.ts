@@ -22,7 +22,7 @@ const config: Config = {
   liveBackendModel: "m",
   port: 8080,
   settingsKey: "ab".repeat(32),
-  dataDir: "./data",
+  dataDir: "./data", liveWsUrl: "wss://live.test/sessions",
 };
 
 let fixture: Awaited<ReturnType<typeof startMcpFixture>>;
@@ -78,7 +78,7 @@ async function setup() {
 describe("Proxy-Tools in der Session", () => {
   it("haengt die Tools des aktiven Proxy-Servers mit Schema an", async () => {
     const s = await setup();
-    expect(await s.session()).toEqual({ sdp: "answer", id: "live_1", unreachable: [] });
+    expect(await s.session()).toEqual({ sdp: "answer", id: "live_1", unreachable: [], limits: { idleS: s.settings.getLive().browserIdleS, maxS: 600 } });
     const p = `m${s.pantry.id}_`;
     const tools = s.fns(s.sessions[0]).filter((x: any) => x.name.startsWith(p));
     expect(tools.map((x: any) => x.name).sort()).toEqual([`${p}artikel_entfernen`, `${p}artikel_hinzufuegen`, `${p}liste_lesen`]);

@@ -1,5 +1,7 @@
 import { ChevronLeft, Info } from "lucide-react";
 import { useEffect, useState } from "react";
+import { DeviceList } from "@/components/settings/DeviceList";
+import { LiveForm } from "@/components/settings/LiveForm";
 import { ServerForm } from "@/components/settings/ServerForm";
 import { PromptForm } from "@/components/settings/PromptForm";
 import { ServerList } from "@/components/settings/ServerList";
@@ -7,13 +9,13 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { postJson, UnauthorizedError } from "@/lib/api";
 import type { Route } from "@/lib/route";
-import { deleteServer, loadSettings, type ServerView, setServerEnabled } from "@/lib/settings";
+import { deleteServer, loadSettings, type ServerView, type SettingsData, setServerEnabled } from "@/lib/settings";
 import { cn } from "@/lib/utils";
 
 const backToVoice = () => (location.hash = "");
 
-export function SettingsScreen({ route, onUnauthorized }: { route: Exclude<Route, { view: "voice" }>; onUnauthorized: () => void }) {
-  const [data, setData] = useState<{ prompt: string; servers: ServerView[] } | null>(null);
+export function SettingsScreen({ route, onUnauthorized }: { route: Extract<Route, { view: "settings" | "server" }>; onUnauthorized: () => void }) {
+  const [data, setData] = useState<SettingsData | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
 
@@ -100,10 +102,15 @@ export function SettingsScreen({ route, onUnauthorized }: { route: Exclude<Route
             <>
               <PromptForm initial={data.prompt} onUnauthorized={onUnauthorized} />
               <ServerList servers={data.servers} selected={onServer ? route.id : undefined} error={saveFailed} onToggle={toggle} />
+              <LiveForm initial={data.live} onUnauthorized={onUnauthorized} />
+              <DeviceList initial={data.devices} endpoint={data.deviceEndpoint} onUnauthorized={onUnauthorized} />
               <p className="flex gap-2 text-sm text-muted-foreground">
                 <Info className="mt-0.5 size-4 shrink-0" />
                 Home Assistant ist fest eingerichtet und erscheint hier nicht. Änderungen gelten ab dem nächsten Gespräch.
               </p>
+              <Button variant="outline" className="h-11 w-full" asChild>
+                <a href="#test">Test und Messung</a>
+              </Button>
               <Button variant="outline" className="h-11 w-full" onClick={logout}>
                 Abmelden
               </Button>

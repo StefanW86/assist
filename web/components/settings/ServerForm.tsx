@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { ConnectionTest } from "@/components/settings/ConnectionTest";
+import { Field } from "@/components/settings/Field";
 import { DeleteServerDialog } from "@/components/settings/DeleteServerDialog";
 import { TokenField } from "@/components/settings/TokenField";
 import { Button } from "@/components/ui/button";
@@ -27,21 +28,6 @@ const CONFIRMS = [
 type Errors = Partial<Record<"name" | "url" | "description" | "token" | "mode" | "confirm", string>>;
 
 const EMPTY = { name: "", url: "", description: "", mode: "proxy", confirm: "writes" } as const;
-
-function Field({ id, label, error, hint, className, children }: { id: string; label: string; error?: string; hint?: string; className?: string; children: React.ReactNode }) {
-  return (
-    <div className={cn("space-y-2", className)}>
-      <Label htmlFor={id}>{label}</Label>
-      {children}
-      {error && (
-        <p id={`${id}-error`} className="text-sm text-[#ff8f9a]">
-          {error}
-        </p>
-      )}
-      {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
-    </div>
-  );
-}
 
 export function ServerForm({
   server,

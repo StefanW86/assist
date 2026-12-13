@@ -1,13 +1,62 @@
 import { Hono } from "hono";
 import type { SettingsStore } from "./store.ts";
 import { testConnection } from "../mcp/test-connection.ts";
-import { parseHttpUrl, URL_ERROR, validatePrompt, validateServer } from "./validate.ts";
+import type { Config } from "../config.ts";
+import { parseHttpUrl, URL_ERROR, validateDeviceName, validateLive, validatePrompt, validateServer } from "./validate.ts";
 
-export function settingsRoutes(store: SettingsStore): Hono {
+export function settingsRoutes(store: SettingsStore, config: Config, onDeviceChanged: (id: number) => void = () => {}): Hono {
   const r = new Hono();
   const otherNames = (id?: number) => store.listServers().filter((s) => s.id !== id).map((s) => s.name);
 
-  r.get("/settings", (c) => c.json({ prompt: store.getPrompt(), servers: store.listServers() }));
+  const otherDeviceNames = (id?: number) => store.listDevices().filter((d) => d.id !== id).map((d) => d.name);
+  const deviceEndpoint = config.deviceBind && config.devicePort ? `ws://${config.deviceBind}:${config.devicePort}/device/ws` : null;
+
+  r.get("/settings", (c) =>
+    c.json({ prompt: store.getPrompt(), servers: store.listServers(), live: store.getLive(), devices: store.listDevices(), deviceEndpoint }),
+  );
+
+  r.put("/settings/live", async (c) => {
+    const res = validateLive(await c.req.json().catch(() => null));
+    if (!res.ok) return c.json({ errors: res.errors }, 400);
+    const followUpChanged = res.value.followUpS !== store.getLive().followUpS;
+    store.setLive(res.value);
+    // hello trägt follow_up_ms nur beim Verbinden: Geräte verbinden neu und bekommen den neuen Wert
+    if (followUpChanged) for (const d of store.listDevices()) onDeviceChanged(d.id);
+    return c.body(null, 204);
+  });
+
+  r.post("/settings/devices", async (c) => {
+    const body = await c.req.json().catch(() => null);
+    const error = validateDeviceName(body?.name, otherDeviceNames());
+    if (error) return c.json({ errors: { name: error } }, 400);
+    return c.json(store.createDevice(body.name.trim()), 201);
+  });
+
+  r.post("/settings/devices/:id/token", (c) => {
+    const id = Number(c.req.param("id"));
+    const token = store.renewDeviceToken(id);
+    if (!token) return c.body(null, 404);
+    onDeviceChanged(id);
+    return c.json({ token });
+  });
+
+  r.put("/settings/devices/:id", async (c) => {
+    const id = Number(c.req.param("id"));
+    if (!store.listDevices().some((d) => d.id === id)) return c.body(null, 404);
+    const body = await c.req.json().catch(() => null);
+    const error = validateDeviceName(body?.name, otherDeviceNames(id));
+    if (error || typeof body.enabled !== "boolean") return c.json({ errors: { [error ? "name" : "enabled"]: error ?? "Ungültiger Wert." } }, 400);
+    const device = store.updateDevice(id, { name: body.name.trim(), enabled: body.enabled });
+    if (!body.enabled) onDeviceChanged(id);
+    return c.json(device);
+  });
+
+  r.delete("/settings/devices/:id", (c) => {
+    const id = Number(c.req.param("id"));
+    if (!store.deleteDevice(id)) return c.body(null, 404);
+    onDeviceChanged(id);
+    return c.body(null, 204);
+  });
 
   r.put("/settings/prompt", async (c) => {
     const body = await c.req.json().catch(() => null);
