@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { LoginScreen } from "@/components/LoginScreen";
 import { SettingsScreen } from "@/components/settings/SettingsScreen";
 import { TestScreen } from "@/components/test/TestScreen";
+import { TimerScreen } from "@/components/timer/TimerScreen";
 import { VoiceScreen } from "@/components/VoiceScreen";
 import { me } from "@/lib/api";
 import { useRoute } from "@/lib/route";
@@ -20,6 +21,7 @@ export function App() {
       <div className="h-full" hidden={route.view !== "voice"}>
         <VoiceScreen onUnauthorized={() => setAuthed(false)} />
       </div>
+      {route.view === "timer" && <TimerScreen onUnauthorized={() => setAuthed(false)} />}
       {route.view === "test" && <TestScreen onUnauthorized={() => setAuthed(false)} />}
       {(route.view === "settings" || route.view === "server") && <SettingsScreen route={route} onUnauthorized={() => setAuthed(false)} />}
     </>
