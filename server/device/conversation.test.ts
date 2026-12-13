@@ -59,9 +59,10 @@ const sentAudio = (s: FakeSession) => s.sent.filter((e) => e.type === "session.o
 const isLoud = (buf: Buffer) => buf.some((b) => b !== 0);
 
 async function wakeStarted(env: Awaited<ReturnType<typeof setup>>, dev: Device) {
+  const n = env.fake.sessions.length;
   dev.send("wake");
-  await vi.waitFor(() => expect(env.fake.sessions.at(-1)?.sent.some((e) => e.type === "session.started")).toBe(true));
-  return env.fake.sessions.at(-1)!;
+  await vi.waitFor(() => expect(env.fake.sessions[n]?.sent.some((e) => e.type === "session.started")).toBe(true));
+  return env.fake.sessions[n];
 }
 
 async function answer(dev: Device, s: FakeSession, ms = 300) {
@@ -135,7 +136,7 @@ describe("createConversations", () => {
     expect(Date.now() - windowAt).toBeGreaterThanOrEqual(IDLE_MS - 50);
     expect(s.received.some((e) => e.type === "session.close")).toBe(true);
     expect(dev.lastPhase()?.phase).toBe("idle");
-    const closed = s.sent.find((e) => e.type === "session.closed") as { usage: { seconds: number } };
+    const closed = s.sent.find((e) => e.type === "session.closed") as unknown as { usage: { seconds: number } };
     expect(env.records[0]).toMatchObject({ deviceName: "Küche", endReason: "follow_up_expired", billedSeconds: closed.usage.seconds, overLimit: false, rounds: [] });
     expect(env.records[0].setupMs).toBeGreaterThanOrEqual(0);
     expect(env.conversations.openCount()).toBe(0);
