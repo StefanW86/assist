@@ -11,6 +11,8 @@ import type { MeasureStore } from "./measure/store.ts";
 import { callRoutes } from "./phone.ts";
 import { settingsRoutes } from "./settings/routes.ts";
 import type { SettingsStore } from "./settings/store.ts";
+import { createRadio, type Radio } from "./radio/radio.ts";
+import { openScheduleStore, type ScheduleStore } from "./schedule/store.ts";
 import { createTools, type Tools } from "./tools.ts";
 
 export type AppDeps = {
@@ -21,6 +23,8 @@ export type AppDeps = {
   now?: () => number;
   onDeviceChanged?: (id: number) => void;
   tools?: Tools; // mit dem Geräte-Weg geteilt
+  schedule?: ScheduleStore;
+  radio?: Radio;
   measure?: MeasureStore;
   devices?: Pick<DeviceServer, "status">;
   conversations?: DeviceActivity;
@@ -36,7 +40,17 @@ const conversationLimit = limit(CONVERSATION_BODY_LIMIT);
 
 export function createApp(deps: AppDeps): Hono {
   const now = deps.now ?? Date.now;
-  const tools = deps.tools ?? createTools({ ha: deps.ha, config: deps.config, settings: deps.settings, store: new ConfirmationStore(now) });
+  const tools =
+    deps.tools ??
+    createTools({
+      ha: deps.ha,
+      config: deps.config,
+      settings: deps.settings,
+      store: new ConfirmationStore(now),
+      schedule: deps.schedule ?? openScheduleStore(":memory:", now),
+      radio: deps.radio ?? createRadio({ ha: deps.ha, settings: deps.settings }),
+      now,
+    });
   const app = new Hono();
   app.use("/api/*", (c, next) => (c.req.path === "/api/conversations" ? conversationLimit : defaultLimit)(c, next));
   app.use("/api/*", requireAuth(deps.config, now, ["/api/login", "/api/me", "/api/logout"]));
@@ -46,7 +60,7 @@ export function createApp(deps: AppDeps): Hono {
     if (typeof body?.sdp !== "string" || !body.sdp) return c.json({ error: "invalid_sdp" }, 400);
     const loaded = await tools.loadSession();
     try {
-      const { id, sdp } = await deps.live.create(sessionFromSettings(deps.settings, loaded), body.sdp);
+      const { id, sdp } = await deps.live.create(sessionFromSettings(deps.settings, loaded, { now: now() }), body.sdp);
       return c.json({ sdp, id, unreachable: loaded.unreachable, limits: { idleS: deps.settings.getLive().browserIdleS, maxS: BROWSER_MAX_S } });
     } catch (e) {
       // only the status: upstream messages may echo (masked) key material

@@ -15,7 +15,9 @@
 //   (response.output_item.done), sendet response.item.create (function_call_output) und dann response.create.
 import OpenAI from "openai";
 import type { ServerView, SettingsStore } from "./settings/store.ts";
-import { BACKEND_PROMPT, BACKEND_SERVICES_HINT, HA_TOOL_DEFS, type PromptServer, VOICE_PROMPT, VOICE_SERVICES_HINT, withAdditions } from "./prompt.ts";
+import { BACKEND_PROMPT, BACKEND_SERVICES_HINT, HA_TOOL_DEFS, nowLine, type PromptServer, VOICE_PROMPT, VOICE_SERVICES_HINT, withAdditions } from "./prompt.ts";
+import { RADIO_TOOL_DEFS } from "./radio/tools.ts";
+import { SCHEDULE_TOOL_DEFS } from "./schedule/tools.ts";
 
 export interface LiveClient {
   create(session: object, sdp: string): Promise<{ id: string; sdp: string }>;
@@ -23,7 +25,7 @@ export interface LiveClient {
 
 // Direkt-Server spricht OpenAI selbst an (MCP-Tool in der Delegation), daher braucht es hier deren Token.
 export type SessionServer = PromptServer & Partial<Pick<ServerView, "id" | "url" | "mode" | "confirm">> & { token?: string | null };
-export type SessionExtras = { model: string; backendModel: string; promptAddition: string; servers: SessionServer[]; tools?: object[]; voiceHint?: string };
+export type SessionExtras = { model: string; backendModel: string; promptAddition: string; servers: SessionServer[]; tools?: object[]; voiceHint?: string; now?: number };
 
 const APPROVAL = { never: "never", always: "always", writes: { never: { read_only: true } } };
 
@@ -46,8 +48,8 @@ export function buildSessionConfig(extras: SessionExtras): object {
       type: "responses",
       responses: {
         model: extras.backendModel,
-        instructions: withAdditions(BACKEND_PROMPT, BACKEND_SERVICES_HINT, extras),
-        tools: [{ type: "web_search" }, ...HA_TOOL_DEFS, ...(extras.tools ?? []), ...extras.servers.filter((s) => s.mode === "direct").map(mcpTool)],
+        instructions: `${nowLine(extras.now ?? Date.now())}\n\n${withAdditions(BACKEND_PROMPT, BACKEND_SERVICES_HINT, extras)}`,
+        tools: [{ type: "web_search" }, ...HA_TOOL_DEFS, ...SCHEDULE_TOOL_DEFS, ...RADIO_TOOL_DEFS, ...(extras.tools ?? []), ...extras.servers.filter((s) => s.mode === "direct").map(mcpTool)],
         tool_choice: "auto",
       },
     },
@@ -55,10 +57,10 @@ export function buildSessionConfig(extras: SessionExtras): object {
 }
 
 /** Sitzung aus den Einstellungen und dem Ergebnis von `loadSession` (Browser und Gerät). */
-export function sessionFromSettings(settings: SettingsStore, loaded: { servers: ServerView[]; tools: object[] }, voiceHint?: string): object {
+export function sessionFromSettings(settings: SettingsStore, loaded: { servers: ServerView[]; tools: object[] }, extras: { voiceHint?: string; now?: number } = {}): object {
   const servers = loaded.servers.map((s) => ({ ...s, token: settings.getServerSecret(s.id) }));
   const { model, backendModel } = settings.getLive();
-  return buildSessionConfig({ model, backendModel, promptAddition: settings.getPrompt(), servers, tools: loaded.tools, voiceHint });
+  return buildSessionConfig({ model, backendModel, promptAddition: settings.getPrompt(), servers, tools: loaded.tools, ...extras });
 }
 
 export function createLiveClient(apiKey: string): LiveClient {

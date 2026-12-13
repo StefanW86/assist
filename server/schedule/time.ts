@@ -24,3 +24,6 @@ export function nextOccurrence(time: string, weekdays: number[], now: number): n
     if (at > now) return at;
   }
 }
+
+/** Berlin local time as `YYYY-MM-DD HH:MM`. */
+export const berlinMinute = (ms: number) => berlin(ms).toPlainDateTime().toString({ smallestUnit: "minute" }).replace("T", " ");

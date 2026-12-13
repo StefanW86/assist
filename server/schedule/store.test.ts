@@ -55,6 +55,14 @@ describe("Timer", () => {
     expect(r && "entry" in r && r.entry).toMatchObject({ durationS: 60, dueAt: "2026-12-13T17:02:40.000Z", state: "running" });
   });
 
+  it("update mit gleicher Dauer (nur Name) lässt dueAt unverändert", () => {
+    const s = open();
+    const t = added(s, timer(480, { name: "Nudeln" }));
+    clock = T0 + 360_000;
+    const r = s.update(t.id, timer(480, { name: "Reis" }));
+    expect(r && "entry" in r && r.entry).toMatchObject({ name: "Reis", durationS: 480, dueAt: "2026-12-13T17:08:00.000Z" });
+  });
+
   it.each([0, 86401, 1.5, "abc"])("Dauer %s → Fehler durationS, nichts gespeichert", (d) => {
     const s = open();
     expect(s.add(timer(d))).toEqual({ errors: { durationS: "Dauer zwischen 1 Sekunde und 24 Stunden angeben." } });

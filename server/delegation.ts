@@ -13,7 +13,21 @@ export const OUTPUT_TRANSCRIPT_DELTA = "session.output_transcript.delta";
 export const SESSION_CLOSED = "session.closed";
 
 // Fester Satz bzw. enges Muster: ein vom Modell gewaehlter Name wie "../transcript" darf nie zu einem anderen Endpunkt werden.
-const TOOLS = new Set(["ha_search", "ha_get_state", "ha_call_service", "confirm_action"]);
+const TOOLS = new Set([
+  "ha_search",
+  "ha_get_state",
+  "ha_call_service",
+  "confirm_action",
+  "timer_set",
+  "alarm_set",
+  "schedule_list",
+  "schedule_update",
+  "schedule_delete",
+  "radio_play",
+  "radio_stop",
+  "radio_status",
+  "radio_volume",
+]);
 const MCP_TOOL = /^m\d+_[A-Za-z0-9_-]+$/;
 
 /** Server-Endpunkt eines Function-Calls; undefined bei unbekanntem Tool. */

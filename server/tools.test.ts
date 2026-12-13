@@ -1,8 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { createApp } from "./app.ts";
 import type { Config } from "./config.ts";
 import { ConfirmationStore } from "./ha/guard.ts";
 import { openSettingsStore } from "./settings/store.ts";
+import { createRadio } from "./radio/radio.ts";
+import { openScheduleStore } from "./schedule/store.ts";
+import { toolsEnv } from "./testing/toolsEnv.ts";
 import { createTools } from "./tools.ts";
 
 const config: Config = {
@@ -31,7 +34,7 @@ function setup() {
     },
   };
   let t = 0;
-  const tools = createTools({ ha, config, settings, store: new ConfirmationStore(() => t) });
+  const tools = createTools({ ha, config, settings, store: new ConfirmationStore(() => t), schedule: openScheduleStore(":memory:", () => t), radio: createRadio({ ha, settings }) });
   return { tools, services, direct, advance: (ms: number) => void (t += ms) };
 }
 
@@ -88,5 +91,22 @@ describe("Schutz der Routen", () => {
       const res = await app.request(path, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
       expect(res.status, path).toBe(401);
     }
+  });
+});
+
+describe("Browser-Route für Timer", () => {
+  const envs: ReturnType<typeof toolsEnv>[] = [];
+  afterEach(() => envs.splice(0).forEach((e) => e.close()));
+
+  it("legt den Timer am einzigen Gerät an; ohne Login 401", async () => {
+    const env = toolsEnv({ devices: ["Küche"] });
+    envs.push(env);
+    const app = createApp({ config, live: undefined as never, ha: { callTool: async () => null }, settings: env.settings, tools: env.tools });
+    const post = (headers: Record<string, string>, path: string, body: object) => app.request(path, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) });
+    expect((await post({}, "/api/tools/timer_set", { duration_s: 60 })).status).toBe(401);
+    const login = await post({}, "/api/login", { password: "geheim" });
+    const res = await post({ cookie: login.headers.get("set-cookie")!.split(";")[0] }, "/api/tools/timer_set", { duration_s: 60 });
+    expect(((await res.json()) as { entry: { device: string } }).entry.device).toBe("Küche");
+    expect(env.schedule.list()).toHaveLength(1);
   });
 });

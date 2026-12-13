@@ -8,6 +8,8 @@ export type RadioResult = RadioStatus | { error: RadioError };
 
 type Deps = { ha: Pick<McpClient, "callTool">; settings: Pick<SettingsStore, "listDevices" | "listFavorites">; fetch?: Fetch };
 
+export type Radio = ReturnType<typeof createRadio>;
+
 export function createRadio({ ha, settings, fetch: fetchFn }: Deps) {
   const lastStation = new Map<number, string>();
 

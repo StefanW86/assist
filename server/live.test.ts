@@ -21,6 +21,9 @@ const config: Config = {
   dataDir: "./data", liveWsUrl: "wss://live.test/sessions",
 };
 
+const NOW = Date.parse("2026-12-13T17:20:00Z");
+const NOW_LINE = "Jetzt ist Sonntag, der 13.12.2026, 18:20 Uhr (Europe/Berlin).";
+
 describe("buildSessionConfig", () => {
   const s = buildSessionConfig({ backendModel: "gpt-6-sol", model: "gpt-live-1.1", promptAddition: "", servers: [] }) as any;
 
@@ -32,16 +35,23 @@ describe("buildSessionConfig", () => {
     expect(s.delegation.responses.instructions).toContain("confirm_action");
   });
 
-  it("enthaelt web_search und die vier HA-Tools", () => {
+  it("enthaelt web_search, die vier HA-Tools und die neun Timer-, Wecker- und Radio-Tools", () => {
     const tools = s.delegation.responses.tools;
     expect(tools).toContainEqual({ type: "web_search" });
     const names = tools.filter((t: any) => t.type === "function").map((t: any) => t.name);
-    expect(names.sort()).toEqual(["confirm_action", "ha_call_service", "ha_get_state", "ha_search"]);
+    expect(names.sort()).toEqual(
+      ["alarm_set", "confirm_action", "ha_call_service", "ha_get_state", "ha_search", "radio_play", "radio_status", "radio_stop", "radio_volume", "schedule_delete", "schedule_list", "schedule_update", "timer_set"],
+    );
   });
 
-  it("setzt strict: false auf allen HA-Function-Tools", () => {
+  it("nennt Datum, Wochentag und Uhrzeit in Berlin vom Sitzungsbeginn", () => {
+    const t = buildSessionConfig({ backendModel: "m", model: "x", promptAddition: "", servers: [], now: NOW }) as any;
+    expect(t.delegation.responses.instructions).toContain(NOW_LINE);
+  });
+
+  it("setzt strict: false auf allen Function-Tools", () => {
     const fns = s.delegation.responses.tools.filter((t: any) => t.type === "function");
-    expect(fns).toHaveLength(4);
+    expect(fns).toHaveLength(13);
     for (const t of fns) expect(t.strict).toBe(false);
   });
 
@@ -55,15 +65,15 @@ describe("buildSessionConfig mit Zusatz und Diensten", () => {
   const pantry = { name: "MyPantry", description: "Einkaufslisten, Vorrat, Rezepte" };
 
   it("ohne Zusatz und Server sind die Prompts unveraendert", () => {
-    const s = buildSessionConfig({ backendModel: "gpt-6-sol", model: "gpt-live-1", promptAddition: "  ", servers: [] }) as any;
+    const s = buildSessionConfig({ backendModel: "gpt-6-sol", model: "gpt-live-1", promptAddition: "  ", servers: [], now: NOW }) as any;
     expect(s.instructions).toBe(VOICE_PROMPT);
-    expect(s.delegation.responses.instructions).toBe(BACKEND_PROMPT);
+    expect(s.delegation.responses.instructions).toBe(`${NOW_LINE}\n\n${BACKEND_PROMPT}`);
   });
 
   it("haengt den getrimmten Zusatz ans Ende beider Prompts", () => {
-    const s = buildSessionConfig({ backendModel: "gpt-6-sol", model: "gpt-live-1", promptAddition: " Ich heiße Stefan.\n", servers: [] }) as any;
+    const s = buildSessionConfig({ backendModel: "gpt-6-sol", model: "gpt-live-1", promptAddition: " Ich heiße Stefan.\n", servers: [], now: NOW }) as any;
     expect(s.instructions).toBe(`${VOICE_PROMPT}\n\n# Hinweise des Nutzers\nIch heiße Stefan.`);
-    expect(s.delegation.responses.instructions).toBe(`${BACKEND_PROMPT}\n\n# Hinweise des Nutzers\nIch heiße Stefan.`);
+    expect(s.delegation.responses.instructions).toBe(`${NOW_LINE}\n\n${BACKEND_PROMPT}\n\n# Hinweise des Nutzers\nIch heiße Stefan.`);
   });
 
   it("listet Dienste vor den Hinweisen des Nutzers", () => {
