@@ -34,7 +34,7 @@
    ],
    "status": "blocked",
    "commit": null,
-   "notes": "Wartet auf den Nutzer: einspielen und Prüfliste am Gerät (docs/esphome/README.md)."
+   "notes": "Eingespielt am 2026-12-13. Vom Nutzer bestätigt: Punkte 1, 2, 3, 5, 8. Offen: 4 (Dazwischensprechen), 6 (kein Echo), 7 (20 min ohne HA)."
   }
  ],
  "closing": {
