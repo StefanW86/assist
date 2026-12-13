@@ -41,7 +41,7 @@ export function LiveForm({ initial, onUnauthorized }: { initial: LiveSettings; o
   const [busy, setBusy] = useState(false);
 
   const current: LiveSettings = { model, backendModel, ...switches, followUpS: Number(numbers.followUpS), sessionMaxS: Number(numbers.sessionMaxS), browserIdleS: Number(numbers.browserIdleS) };
-  const dirty = JSON.stringify(current) !== JSON.stringify(saved);
+  const dirty = (Object.keys(current) as (keyof LiveSettings)[]).some((k) => current[k] !== saved[k]);
 
   async function save() {
     setBusy(true);

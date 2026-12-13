@@ -34,7 +34,7 @@ export type ConversationRecord = {
 };
 
 type LiveEvent = { type?: string; delta?: string };
-type Conversation = { readonly deviceId: number; readonly ending: boolean; wake(): void; input(pcm16k: Buffer): void; bargeIn(): void; end(reason: EndReason): Promise<void> };
+type Conversation = { readonly deviceId: number; readonly ending: boolean; /** false: die Sitzung endet gerade, das Aktivierungswort braucht eine neue. */ wake(): boolean; input(pcm16k: Buffer): void; bargeIn(): void; end(reason: EndReason): Promise<void> };
 
 /** One conversation per device = one GPT Live session, opened only on `wake`. */
 export function createConversations({
@@ -147,12 +147,10 @@ export function createConversations({
       // Ohne Nutzer-Äußerung (Fehlauslösung) spräche das Gerät ins Leere.
       const ordered =
         settings.getLive().deviceFarewell && userSpoke && !delegating && startedAt !== null && live.send({ type: "session.thinking.append", delegation_id: null, content: FAREWELL_PROMPT });
-      if (!ordered) return void end(r);
+      if (!ordered) return stopNow(r);
       farewell = r;
       stopWord.cancel();
       pauseIdle();
-      // Reste einer unterbrochenen Antwort sind beim Abschied vorbei; er soll nicht mit verworfen werden.
-      discarding = false;
       farewellTimer = setTimeout(endFarewell, speaking ? farewellLimits.maxMs : farewellLimits.startMs);
     }
 
@@ -215,7 +213,8 @@ export function createConversations({
       else stopNow("stop");
     });
     const user = createTranscript(INPUT_TRANSCRIPT_DELTA, [OUTPUT_TRANSCRIPT_DELTA, DELEGATION_CREATED, SESSION_CLOSED], (text, final) => {
-      if (!final) return void (farewell || stopWord.text(text));
+      if (farewell) return;
+      if (!final) return stopWord.text(text);
       tools.addUtterance(text);
       addRound(text);
     });
@@ -275,6 +274,7 @@ export function createConversations({
 
     function finished(liveEnd: LiveEnd) {
       clearTimeout(idleTimer);
+      clearTimeout(farewellTimer);
       stopWord.cancel();
       clearTimeout(limitTimer);
       watchdog.delete(watched);
@@ -320,8 +320,10 @@ export function createConversations({
         return reason !== null;
       },
       wake() {
+        if (farewell) return endFarewell(), false;
         followUp = false;
         restartIdle();
+        return true;
       },
       input(pcm16k) {
         if (reason || farewell) return;
@@ -349,8 +351,10 @@ export function createConversations({
         if (msg === "wake") {
           lastWake.set(link.device.id, now());
           turnId++;
+          // vor der Phase: eine laufende Verabschiedung endet mit idle, danach hört die neue Sitzung zu
+          const kept = !!conv && !conv.ending && conv.wake();
           link.send(phase("listening", turnId));
-          if (conv && !conv.ending) return conv.wake();
+          if (kept) return;
           conv = start(link, () => turnId, (c) => void (conv === c && (conv = null)));
           return;
         }
