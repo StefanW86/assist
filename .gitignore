@@ -9,3 +9,5 @@ playwright-report/
 data/
 .env.preview
 data-preview/
+docs/esphome/secrets.yaml
+docs/esphome/.esphome/

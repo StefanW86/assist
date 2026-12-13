@@ -1,4 +1,44 @@
-{"spec": "docs/specs/0003-respeaker-esphome-an-assist.md", "mode": "small", "tasks": [
-  {"id": "T01", "title": "Konfiguration erstellen und übersetzen", "dependsOn": [], "requirements": ["REQ-01", "REQ-02", "REQ-03", "REQ-04", "REQ-05", "REQ-06", "REQ-07", "REQ-08", "REQ-09"], "status": "todo", "commit": null, "notes": ""},
-  {"id": "T02", "title": "Einspielen und Abnahme am Gerät (Nutzer)", "dependsOn": ["T01"], "requirements": ["REQ-02", "REQ-06", "REQ-07"], "status": "todo", "commit": null, "notes": ""}
-], "closing": {"status": "todo", "notes": ""}}
+{
+ "spec": "docs/specs/0003-respeaker-esphome-an-assist.md",
+ "mode": "small",
+ "tasks": [
+  {
+   "id": "T01",
+   "title": "Konfiguration erstellen und übersetzen",
+   "dependsOn": [],
+   "requirements": [
+    "REQ-01",
+    "REQ-02",
+    "REQ-03",
+    "REQ-04",
+    "REQ-05",
+    "REQ-06",
+    "REQ-07",
+    "REQ-08",
+    "REQ-09"
+   ],
+   "status": "done",
+   "commit": "e19a3bd",
+   "notes": "esphome 2026.11.3: config und compile erfolgreich. Original nutzte bereits va_pipecat (kyvaith main, auto_provision). REQ-07: keine Taste in der Hardware-Konfiguration, Abbruch per Wort \"Stop\" bzw. Aktionen start_va/stop_va. Zusätzlich: Sprachbereitschaft an WLAN statt an HA-Verbindung (va_ready), LED-Verbindungszustand nur von Assist abhängig."
+  },
+  {
+   "id": "T02",
+   "title": "Einspielen und Abnahme am Gerät (Nutzer)",
+   "dependsOn": [
+    "T01"
+   ],
+   "requirements": [
+    "REQ-02",
+    "REQ-06",
+    "REQ-07"
+   ],
+   "status": "done",
+   "commit": null,
+   "notes": "Eingespielt am 2026-12-13. Vom Nutzer bestätigt: Punkte 1–6 und 8. Punkt 7 (20 min ohne HA) ungeprüft; Abnahme durch den Nutzer trotzdem erteilt."
+  }
+ ],
+ "closing": {
+  "status": "done",
+  "notes": "T01: esphome 2026.11.3 config und compile erfolgreich. T02 am Gerät abgenommen bis auf Punkt 7 (ungeprüft). Nur Doku und Geräte-YAML, kein App-Code: Code- und Security-Review nicht ausgeführt. Abweichung REQ-07: keine Taste in der Hardware-Konfiguration."
+ }
+}
