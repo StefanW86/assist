@@ -11,7 +11,7 @@ import {
   OUTPUT_TRANSCRIPT_DELTA,
   SESSION_CLOSED,
   toolPath,
-} from "./delegation.ts";
+} from "../../server/delegation.ts";
 
 const DATA_CHANNEL = "oai-events";
 const SESSION_STARTED = "session.started";
