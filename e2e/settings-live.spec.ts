@@ -12,6 +12,15 @@ test.beforeEach(async ({ page }) => {
 const getLive = async (page: import("@playwright/test").Page) => ((await (await page.request.get("/api/settings")).json()) as { live: Live }).live;
 const section = (page: import("@playwright/test").Page) => page.locator("section").filter({ has: page.getByRole("heading", { name: "Sprachsitzung" }) });
 
+test("Speichern ist ohne Änderung deaktiviert und wird durch einen Schalter aktiv", async ({ page }) => {
+  await page.getByRole("button", { name: "Einstellungen" }).click();
+  const save = section(page).getByRole("button", { name: "Speichern" });
+  await expect(page.getByLabel("Nachfrage-Fenster")).toBeVisible();
+  await expect(save).toBeDisabled();
+  await page.getByLabel("Begrüßung am Gerät").click();
+  await expect(save).toBeEnabled();
+});
+
 test("Nachfrage-Fenster speichern und nach Neuladen wiederfinden", async ({ page }) => {
   const old = await getLive(page);
   try {

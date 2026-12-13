@@ -729,6 +729,52 @@ describe("Verabschiedung am Gerät", () => {
     dev.send("stop");
     await vi.waitFor(() => expect(closed(s)).toBe(true), { timeout: 200 });
     await vi.waitFor(() => expect(env.records.map((r) => r.endReason)).toEqual(["stop"]));
+    expect(env.records[0].rounds.map((r) => r.user)).toEqual(["Wie spät ist es?", "Danke"]);
+  });
+
+  it("Live-Verbindung bricht während der Verabschiedung ab: der Zeitgeber stört das nächste Gespräch nicht", async () => {
+    const { env, dev, s } = await asked({ farewellLimits: { startMs: 400, maxMs: 600 } });
+    say(s, "Danke");
+    await ordered(s);
+    s.drop();
+    await vi.waitFor(() => expect(env.records.map((r) => r.endReason)).toEqual(["error"]));
+    const s2 = await wakeStarted(env, dev);
+    await delay(700);
+    expect(dev.lastPhase()).toEqual({ type: "phase", phase: "listening", turn_id: 2 });
+    expect(closed(s2)).toBe(false);
+  });
+
+  it("Aktivierungswort während der Verabschiedung: alte Sitzung endet sofort, eine neue hört zu", async () => {
+    const { env, dev, s } = await asked();
+    say(s, "Danke");
+    await ordered(s);
+    s.speak(1500);
+    await vi.waitFor(() => expect(dev.lastPhase()?.phase).toBe("speaking"));
+    const s2 = await wakeStarted(env, dev);
+    expect(closed(s)).toBe(true);
+    expect(dev.texts()).toContainEqual({ type: "interrupt", reason: "stopped", turn_id: 2 });
+    expect(dev.lastPhase()).toEqual({ type: "phase", phase: "listening", turn_id: 2 });
+    dev.ws.send(loudMic());
+    await vi.waitFor(() => expect(s2.audio.length).toBeGreaterThan(0));
+    await vi.waitFor(() => expect(env.records.map((r) => r.endReason)).toEqual(["stop"]));
+  });
+
+  it("„Danke“ mitten in einer Antwort: deren Rest erreicht das Gerät nicht, der Abschied schon", async () => {
+    const { env, dev, s } = await asked();
+    s.speak(1800);
+    await vi.waitFor(() => expect(dev.lastPhase()?.phase).toBe("speaking"));
+    say(s, "Danke");
+    await vi.waitFor(() => expect(dev.texts().at(-1)).toEqual({ type: "interrupt", reason: "barge_in", turn_id: 1 }));
+    const idx = dev.msgs.length;
+    await ordered(s);
+    // Rest der alten Antwort (≤ 1,1 s nach dem Auftrag) und 600 ms Stille abwarten
+    await delay(1900);
+    expect(dev.msgs.slice(idx).filter((m) => m.audio)).toHaveLength(0);
+    expect(closed(s)).toBe(false);
+    s.speak(300);
+    await vi.waitFor(() => expect(closed(s)).toBe(true), { timeout: 3000 });
+    expect(dev.msgs.slice(idx).some((m) => m.audio && isLoud(m.audio))).toBe(true);
+    await vi.waitFor(() => expect(env.records.map((r) => r.endReason)).toEqual(["stop"]));
   });
 
   it("keine Ausgabe binnen der Startgrenze → Ende; Ausgabe über die Höchstdauer → interrupt stopped und Ende", async () => {
@@ -769,11 +815,14 @@ describe("Verabschiedung am Gerät", () => {
     expect(orders(busy.s)).toHaveLength(0);
   });
 
-  it("Schalter aus: höfliches Stopp-Wort beendet stumm", async () => {
-    const { s } = await asked({ live: { deviceFarewell: false } });
+  it("Schalter aus: höfliches Stopp-Wort beendet stumm und bricht eine eben begonnene Ausgabe ab", async () => {
+    const { dev, s } = await asked({ live: { deviceFarewell: false } });
     say(s, "Danke");
+    await delay(200);
+    s.speak(1500);
     await vi.waitFor(() => expect(closed(s)).toBe(true), { timeout: 1200 });
     expect(orders(s)).toHaveLength(0);
+    expect(dev.texts()).toContainEqual({ type: "interrupt", reason: "stopped", turn_id: 1 });
   });
 });
 
