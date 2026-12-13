@@ -54,11 +54,14 @@ export function createConversations({
   const open = new Set<Conversation>();
   // wake wartet nie auf MCP-Server: die Sitzung nimmt den zuletzt geladenen Stand, anfangs keinen
   let loaded: Awaited<ReturnType<Tools["loadSession"]>> | undefined;
-  const reload = () =>
+  let loadRun = 0;
+  const reload = () => {
+    const run = ++loadRun;
     void tools.loadSession().then(
-      (r) => (loaded = r),
+      (r) => void (run === loadRun && (loaded = r)),
       (e) => console.warn("MCP-Server laden fehlgeschlagen:", e instanceof Error ? e.message : e),
     );
+  };
   const buildSession = () => ({
     ...sessionFromSettings(config, settings, loaded ?? { servers: [], tools: [] }, SPEAKER_HINT),
     audio: { format: { type: "audio/pcm", rate: 24000 } },
@@ -239,7 +242,7 @@ export function createConversations({
       assistant.end();
       const endedAt = now();
       onEnd({
-        deviceName: link.device.name,
+        deviceName: settings.listDevices().find((d) => d.id === link.device.id)?.name ?? link.device.name,
         startedAt: new Date(wakeAt).toISOString(),
         endedAt: new Date(endedAt).toISOString(),
         billedSeconds: liveEnd.billedSeconds,

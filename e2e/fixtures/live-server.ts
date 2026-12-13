@@ -10,7 +10,7 @@ const SINE_HZ = 440;
 const AMPLITUDE = 8000;
 
 export type LiveEvent = { type: string; [key: string]: unknown };
-export type FakeSessionOptions = { startDelayMs: number; failStart: string | null; ignoreClose: boolean };
+export type FakeSessionOptions = { startDelayMs: number; failStart: string | null; ignoreClose: boolean; ignoreHandshake: boolean };
 
 export type FakeSession = FakeSessionOptions & {
   received: LiveEvent[];
@@ -19,6 +19,7 @@ export type FakeSession = FakeSessionOptions & {
   readonly socketOpen: boolean;
   speak(ms: number): void;
   emit(event: LiveEvent): void;
+  emitRaw(text: string): void;
   drop(): void;
 };
 
@@ -58,6 +59,7 @@ function createSession(ws: WebSocket, options: FakeSessionOptions): FakeSession 
       session.sent.push(event);
       ws.send(JSON.stringify(event));
     },
+    emitRaw: (text) => ws.send(text),
     drop: () => ws.terminate(),
   };
 
@@ -68,6 +70,7 @@ function createSession(ws: WebSocket, options: FakeSessionOptions): FakeSession 
       return;
     }
     startedAt = Date.now();
+    if (session.ignoreHandshake) ws.pause(); // liest nichts mehr, beantwortet also auch kein Close-Frame
     session.emit({ type: "session.started", session: { id: `fake_${Date.now()}` } });
     ticker = setInterval(() => session.emit({ type: "session.output_audio.delta", delta: packet().toString("base64") }), PACKET_MS);
   };
@@ -89,7 +92,7 @@ function createSession(ws: WebSocket, options: FakeSessionOptions): FakeSession 
 
 export async function startFakeLive(port = 0): Promise<FakeLive> {
   const sessions: FakeSession[] = [];
-  const options: FakeSessionOptions = { startDelayMs: 0, failStart: null, ignoreClose: false };
+  const options: FakeSessionOptions = { startDelayMs: 0, failStart: null, ignoreClose: false, ignoreHandshake: false };
   // Gewöhnliche HTTP-Anfragen beantwortet der Server mit 200, damit Playwright ihn als bereit erkennt.
   const http = createServer((_req, res) => res.end("ok"));
   const wss = new WebSocketServer({

@@ -28,7 +28,15 @@ export function openLiveSession({ url, apiKey, session, startTimeoutMs = 5000, c
   let closing: Promise<void> | undefined;
   let isStarted = false;
 
-  const socketClosed = new Promise<void>((resolve) => ws.addEventListener("close", () => resolve()));
+  // Das Ende gilt mit dem close-Ereignis oder, wenn die Gegenseite den Close-Handshake nicht beantwortet, nach closeTimeoutMs.
+  let socketGone!: () => void;
+  const socketClosed = new Promise<void>((r) => (socketGone = r));
+  ws.addEventListener("close", () => socketGone());
+  let closeTimer: NodeJS.Timeout | undefined;
+  const closeSocket = () => {
+    ws.close();
+    closeTimer ??= setTimeout(socketGone, closeTimeoutMs);
+  };
   let sessionClosed!: () => void;
   const sessionClosedOrGone = Promise.race([new Promise<void>((r) => (sessionClosed = r)), socketClosed]);
 
@@ -39,7 +47,7 @@ export function openLiveSession({ url, apiKey, session, startTimeoutMs = 5000, c
   const failStart = (why: string) => {
     if (isStarted) return;
     rejectStarted(new Error(`live start failed: ${why}`));
-    ws.close();
+    closeSocket();
   };
   const startTimer = setTimeout(() => failStart("timeout"), startTimeoutMs);
 
@@ -52,7 +60,12 @@ export function openLiveSession({ url, apiKey, session, startTimeoutMs = 5000, c
   ws.addEventListener("open", () => send({ type: "session.start", session }));
   ws.addEventListener("message", (msg) => {
     if (typeof msg.data !== "string") return;
-    const event = JSON.parse(msg.data) as ServerEvent;
+    let event: ServerEvent;
+    try {
+      event = JSON.parse(msg.data) as ServerEvent;
+    } catch {
+      return;
+    }
     if (event.type === "session.started") {
       clearTimeout(startTimer);
       isStarted = true;
@@ -66,12 +79,13 @@ export function openLiveSession({ url, apiKey, session, startTimeoutMs = 5000, c
     if (event.type === "session.closed") {
       closedEvent = event;
       sessionClosed();
-      if (!requested) ws.close(); // der Server schließt den Socket nicht selbst
+      if (!requested) closeSocket(); // der Server schließt den Socket nicht selbst
     }
     onEvent(event);
   });
   void socketClosed.then(() => {
     clearTimeout(startTimer);
+    clearTimeout(closeTimer);
     rejectStarted(new Error("live start failed: socket closed"));
     onEnd({
       requested,
@@ -92,14 +106,14 @@ export function openLiveSession({ url, apiKey, session, startTimeoutMs = 5000, c
           await Promise.race([sessionClosedOrGone, new Promise<void>((r) => (timer = setTimeout(r, closeTimeoutMs)))]);
           clearTimeout(timer);
         }
-        ws.close();
+        closeSocket();
         await socketClosed;
       })();
       return closing;
     },
     terminate() {
       requested = true;
-      ws.close();
+      closeSocket();
     },
   };
 }

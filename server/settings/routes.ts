@@ -18,7 +18,10 @@ export function settingsRoutes(store: SettingsStore, config: Config, onDeviceCha
   r.put("/settings/live", async (c) => {
     const res = validateLive(await c.req.json().catch(() => null));
     if (!res.ok) return c.json({ errors: res.errors }, 400);
+    const followUpChanged = res.value.followUpS !== store.getLive().followUpS;
     store.setLive(res.value);
+    // hello trägt follow_up_ms nur beim Verbinden: Geräte verbinden neu und bekommen den neuen Wert
+    if (followUpChanged) for (const d of store.listDevices()) onDeviceChanged(d.id);
     return c.body(null, 204);
   });
 
