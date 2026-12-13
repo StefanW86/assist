@@ -73,6 +73,13 @@ describe("schedule_update und schedule_delete", () => {
     expect(await tools.callTool("schedule_update", { id: 999, name: "x" })).toEqual({ error: "not_found" });
   });
 
+  it("Timer umbenennen startet ihn nicht neu", async () => {
+    const { tools, clock } = setup(["Küche"]);
+    const { id } = entryOf(await tools.callTool("timer_set", { duration_s: 600 })) as { id: number };
+    clock.t += 480_000;
+    expect(entryOf(await tools.callTool("schedule_update", { id, name: "Reis" }))).toMatchObject({ name: "Reis", remaining_s: 120 });
+  });
+
   it("löschen, zweiter Aufruf not_found", async () => {
     const { tools } = setup(["Küche"]);
     const { id } = entryOf(await tools.callTool("timer_set", { duration_s: 60 })) as { id: number };
