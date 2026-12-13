@@ -271,6 +271,19 @@ describe("createConversations", () => {
     expect(env.records[0].rounds.map((r) => r.user)).toEqual(["Stopp die Musik", "Okay, danke."]);
   });
 
+  it("Stopp-Wort kurz vor einem Verbindungsabbruch beendet das nächste Gespräch nicht", async () => {
+    const env = await setup();
+    const dev = await env.device();
+    const s = await wakeStarted(env, dev);
+    s.emit({ type: "session.input_transcript.delta", delta: "Stopp" } as LiveEvent);
+    s.drop();
+    await vi.waitFor(() => expect(env.records.map((r) => r.endReason)).toEqual(["error"]));
+    const s2 = await wakeStarted(env, dev);
+    await delay(900);
+    expect(dev.lastPhase()?.phase).toBe("listening");
+    expect(s2.received.some((e) => e.type === "session.close")).toBe(false);
+  });
+
   it("Aufbau scheitert → error session_failed und idle; nächstes wake funktioniert", async () => {
     const env = await setup();
     env.fake.options.failStart = "boom";
