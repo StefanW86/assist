@@ -1,4 +1,4 @@
-# 0004 – Spec: Begrüßung und Verabschiedung am Gerät
+# 0004 – Spec: Begrüßung und Verabschiedung am Gerät, Backend-Modell wählbar
 
 - **Status:** Ready · **Datum:** 2026-12-13
 - **Quelle:** Interview vom 2026-12-13 · **Fortschritt:** [tasks.json](0004-begruessung-verabschiedung.tasks.json)
@@ -7,7 +7,7 @@
 - **Vorab vom Nutzer:** keine. Nach dem Deploy beide Schalter in den Einstellungen einschalten und am ReSpeaker prüfen (Abschnitt 10).
 
 ## 1. Umfang
-Auf dem Geräte-Weg begrüßt GPT Live nach dem Aktivierungswort selbst mit einem frei formulierten Satz und verabschiedet sich, bevor die Sitzung endet: nach einem höflichen Stopp-Wort und nach Ablauf des Nachfrage-Fensters. Beides ist in den Einstellungen einzeln schaltbar.
+Auf dem Geräte-Weg begrüßt GPT Live nach dem Aktivierungswort selbst mit einem frei formulierten Satz und verabschiedet sich, bevor die Sitzung endet: nach einem höflichen Stopp-Wort und nach Ablauf des Nachfrage-Fensters. Beides ist in den Einstellungen einzeln schaltbar. Dazu wird das Backend-Modell der Delegation in den Einstellungen wählbar.
 
 **Nicht im Umfang:** Browser-Weg, Telefon, feste Texte, eigene Stimme bzw. vorab erzeugte Ansagen, Änderungen am ESPHome-Gerät.
 **User Stories:** Als Familienmitglied höre ich nach dem Aktivierungswort eine kurze Begrüßung und weiß, dass der Assistent zuhört. Wenn ich mich bedanke oder nichts mehr sage, verabschiedet er sich kurz, danach ist die Sitzung zu.
@@ -17,11 +17,12 @@ Auf dem Geräte-Weg begrüßt GPT Live nach dem Aktivierungswort selbst mit eine
 Bestehendes Projekt, Befehle und Geräte laut `CLAUDE.md`. Neue Dateien nur bei Bedarf neben `server/device/conversation.ts`.
 
 ## 3. Datenmodell
-Tabelle `settings`, zwei neue Schlüssel: `device_greeting`, `device_farewell` (`"1"`/`"0"`). Fehlt ein Schlüssel, gilt aus (`LIVE_DEFAULTS`: beide `false`).
+Tabelle `settings`, zwei neue Schlüssel: `device_greeting`, `device_farewell` (`"1"`/`"0"`). Fehlt ein Schlüssel, gilt aus (`LIVE_DEFAULTS`: beide `false`). Dazu `live_backend_model`; fehlt er, gilt `LIVE_BACKEND_MODEL` aus der Umgebung, sofern in der Liste, sonst `gpt-6-luna`.
 
 ## 4. Schnittstellen
 - `GET /api/settings` → `live` zusätzlich mit `deviceGreeting: boolean`, `deviceFarewell: boolean`.
-- `PUT` der Live-Einstellungen (bestehende Route) verlangt beide Felder als Boolean; sonst 400 mit Feldfehler wie bei den übrigen Feldern.
+- `live` zusätzlich mit `backendModel: "gpt-6-luna" | "gpt-6-sol"` (Doku `live-delegation`: `gpt-6-luna` als Start, `gpt-6-sol` für komplexere Aufgaben).
+- `PUT` der Live-Einstellungen (bestehende Route) verlangt die drei neuen Felder (zwei Boolean, ein Modell aus der Liste); sonst 400 mit Feldfehler wie bei den übrigen Feldern.
 - GPT Live (Doku `live-conversations`, `live-delegation`, geprüft 2026-12-13):
   - Begrüßung: `session.start` mit `session.input: [{ type: "message", role: "developer", content: [{ type: "input_text", text }] }]`; danach weiter Ton senden, auch Stille.
   - Gesprochene Antwort ohne Nutzer-Ton: `{ type: "session.thinking.append", delegation_id: null, content }`.
@@ -39,9 +40,10 @@ Tabelle `settings`, zwei neue Schlüssel: `device_greeting`, `device_farewell` (
 - **REQ-10** Beginnt binnen 3 s nach dem Auftrag keine Ausgabe, oder dauert die Verabschiedung länger als 8 s, endet die Sitzung trotzdem (laufende Ausgabe wird mit `interrupt stopped` abgebrochen).
 - **REQ-11** Hartes Stopp-Wort, `flush` vom Gerät oder Verabschiedung aus: sofortiges stummes Ende wie bisher. Läuft beim Auslöser eine Delegation, endet die Sitzung ebenfalls sofort und stumm.
 - **REQ-12** Der Text der Verabschiedung wird an den Assistenten-Text der letzten Runde angehängt; `billedSeconds` und `endReason` werden wie bisher gemeldet.
+- **REQ-13** Einstellungen → Live bietet „Backend-Modell“ mit `gpt-6-luna` und `gpt-6-sol` zur Wahl. Der gespeicherte Wert steht ab dem nächsten Gespräch in `delegation.responses.model`, im Browser, am Gerät und am Telefon. Ohne gespeicherten Wert gilt der bisherige aus `LIVE_BACKEND_MODEL`.
 
 ## 6. UI
-- **Design:** keins (zwei Schalter in bestehendem Formular).
+- **Design:** keins (zwei Schalter und eine Auswahl in bestehendem Formular; Auswahl mit `Select` wie beim Live-Modell).
 - **Komponenten:** `Switch` und `Label` aus `web/components/ui`, Aufbau wie die übrigen Felder in `LiveForm.tsx`; gespeichert wird mit dem vorhandenen Knopf des Formulars.
 
 ## 7. Builder-Entscheidungen
@@ -60,11 +62,13 @@ Tabelle `settings`, zwei neue Schlüssel: `device_greeting`, `device_farewell` (
 
 ## 9. Aufgaben
 ### T01 – Einstellungen und Schalter
-**Ziel:** Beide Schalter sind speicherbar und erreichen den Geräte-Weg über `settings.getLive()`.
-**Dateien:** `server/settings/validate.ts`, `store.ts`, `routes.ts` (+ Tests), `web/lib/settings.ts`, `web/components/settings/LiveForm.tsx`
+**Ziel:** Beide Schalter und das Backend-Modell sind speicherbar; die Schalter erreichen den Geräte-Weg über `settings.getLive()`, das Modell jede Sitzung.
+**Anforderungen:** REQ-01, REQ-13
+**Dateien:** `server/settings/validate.ts`, `store.ts`, `routes.ts`, `server/live.ts`, `server/phone.ts` (+ Tests), `web/lib/settings.ts`, `web/components/settings/LiveForm.tsx`
 **Testfälle:**
 - [ ] Ohne gespeicherte Werte liefert `getLive()` beide `false`; nach `setLive` mit `true` bleiben sie über ein Neuöffnen des Speichers erhalten.
 - [ ] `PUT` mit beiden Feldern speichert, `GET /api/settings` liefert sie; fehlt ein Feld oder ist es kein Boolean → 400 mit Feldfehler, nichts gespeichert.
+- [ ] Backend-Modell: ohne gespeicherten Wert liefert `getLive()` den Wert aus der Konfiguration (unbekannter Wert dort → `gpt-6-luna`); nach Speichern von `gpt-6-sol` steht es in `delegation.responses.model` der Sitzung (Browser-Route, Gerät, Telefon). Ein Modell außerhalb der Liste → 400.
 - [ ] Bestehende Tests der Live-Einstellungen bleiben grün (um die neuen Felder ergänzt).
 
 ### T02 – Begrüßung
