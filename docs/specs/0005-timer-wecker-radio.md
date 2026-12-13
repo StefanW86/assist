@@ -160,7 +160,7 @@ Testdaten: jede Testdatei öffnet ihre eigene DB in einem temporären Verzeichni
 | T08 | Ansicht: Timer und Wecker | T05, T06 | [T08](0005-timer-wecker-radio/T08.md) |
 | T09 | Ansicht: Radio je Gerät | T08 | [T09](0005-timer-wecker-radio/T09.md) |
 | T10 | Firmware: Klingeln per Nachricht, eigener Ton | – | [T10](0005-timer-wecker-radio/T10.md) |
-| T11 | Klingeltöne: Speicher, Upload, Auslieferung | T02, T03 | [T11](0005-timer-wecker-radio/T11.md) |
+| T11 | Klingeltöne: Speicher, Upload, Auslieferung | T05 | [T11](0005-timer-wecker-radio/T11.md) |
 | T12 | Einstellungen: Klingeltöne | T07, T11 | [T12](0005-timer-wecker-radio/T12.md) |
 
 ## 10. Offene Punkte

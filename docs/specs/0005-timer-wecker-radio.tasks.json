@@ -9,6 +9,6 @@
   {"id": "T08", "title": "Ansicht: Timer und Wecker", "dependsOn": ["T05", "T06"], "requirements": ["REQ-21", "REQ-22", "REQ-23", "REQ-24", "REQ-25"], "model": "sonnet", "status": "todo", "commit": null, "notes": ""},
   {"id": "T09", "title": "Ansicht: Radio je Gerät", "dependsOn": ["T08"], "requirements": ["REQ-22", "REQ-26"], "model": "sonnet", "status": "todo", "commit": null, "notes": ""},
   {"id": "T10", "title": "Firmware: Klingeln per Nachricht, eigener Ton", "dependsOn": [], "requirements": ["REQ-11", "REQ-37"], "model": "sonnet", "status": "todo", "commit": null, "notes": ""},
-  {"id": "T11", "title": "Klingeltöne: Speicher, Upload, Auslieferung", "dependsOn": ["T02", "T03"], "requirements": ["REQ-33", "REQ-34", "REQ-35", "REQ-36"], "model": "opus", "status": "todo", "commit": null, "notes": ""},
+  {"id": "T11", "title": "Klingeltöne: Speicher, Upload, Auslieferung", "dependsOn": ["T05"], "requirements": ["REQ-33", "REQ-34", "REQ-35", "REQ-36"], "model": "opus", "status": "todo", "commit": null, "notes": ""},
   {"id": "T12", "title": "Einstellungen: Klingeltöne", "dependsOn": ["T07", "T11"], "requirements": ["REQ-29", "REQ-33", "REQ-34", "REQ-38"], "model": "sonnet", "status": "todo", "commit": null, "notes": ""}
 ], "closing": {"status": "todo", "notes": ""}}
