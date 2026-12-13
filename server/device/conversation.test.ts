@@ -360,7 +360,8 @@ describe("createConversations", () => {
 });
 
 const startSession = (s: FakeSession) => s.received[0].session as { instructions: string; audio: unknown; delegation: { responses: { tools: { name?: string; type: string }[] } } };
-const toolNames = (s: FakeSession) => startSession(s).delegation.responses.tools.map((t) => t.name ?? t.type);
+// Proxy-Werkzeuge stehen nachladbar in einem Namespace je Server
+const toolNames = (s: FakeSession) => startSession(s).delegation.responses.tools.flatMap((t: any) => (t.type === "namespace" ? t.tools : [t])).map((t: any) => t.name ?? t.type);
 
 /** Sendet ein Delegations-Item und liefert die Antwort des Servers samt Anzahl response.create. */
 async function delegate(s: FakeSession, item: Record<string, unknown>) {

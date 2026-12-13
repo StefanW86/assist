@@ -14,7 +14,7 @@ const body = z.object({
   setupMs: seconds.nullable(),
   endReason: z.enum(BROWSER_END_REASONS),
   rounds: z
-    .array(z.object({ user: text, assistant: text, firstAudioMs: z.null(), tools: z.array(z.object({ name: z.string().max(200), ms: seconds })).max(50) }))
+    .array(z.object({ user: text, assistant: text, firstAudioMs: z.null(), tools: z.array(z.object({ name: z.string().max(200), ms: seconds })).max(50), backend: z.object({ requests: seconds, input: seconds, cached: seconds, output: seconds }).optional() }))
     .max(50),
 });
 

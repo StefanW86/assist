@@ -1,5 +1,5 @@
 import type { Config } from "../config.ts";
-import { createDelegationHandler, createTranscript, DELEGATION_CREATED, INPUT_TRANSCRIPT_DELTA, OUTPUT_TRANSCRIPT_DELTA, SESSION_CLOSED } from "../delegation.ts";
+import { addUsage, createDelegationHandler, createTranscript, DELEGATION_CREATED, INPUT_TRANSCRIPT_DELTA, OUTPUT_TRANSCRIPT_DELTA, SESSION_CLOSED } from "../delegation.ts";
 import { sessionFromSettings } from "../live.ts";
 import { type LiveEnd, openLiveSession } from "../live-ws.ts";
 import { FAREWELL_PROMPT, greetingPrompt, SPEAKER_HINT } from "../prompt.ts";
@@ -243,6 +243,7 @@ export function createConversations({
       },
       (name, ms) => round().tools.push({ name, ms }),
       now,
+      (u) => addUsage(round(), u),
     );
 
     function onEvent(raw: unknown) {

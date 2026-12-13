@@ -1,5 +1,18 @@
 // Event-Namen laut https://developers.openai.com/api/docs/guides/live-delegation
 // und https://developers.openai.com/api/docs/guides/live-conversations (geprueft 2026-10-29).
+/** Token einer Backend-Antwort; `cached` ist der Teil von `input` aus dem Prompt-Cache. */
+export type Usage = { input: number; cached: number; output: number };
+export type BackendUsage = Usage & { requests: number };
+
+/** Summiert den Verbrauch einer Backend-Antwort in die Runde. */
+export function addUsage(round: { backend?: BackendUsage }, u: Usage): void {
+  const b = (round.backend ??= { requests: 0, input: 0, cached: 0, output: 0 });
+  b.requests++;
+  b.input += u.input;
+  b.cached += u.cached;
+  b.output += u.output;
+}
+
 export const DELEGATION_CREATED = "session.delegation.created";
 export const RESPONSE_EVENT = "response.event"; // Umschlag, inneres Event in `event`
 // item: { type: "function_call", name, arguments, call_id } oder { type: "mcp_approval_request", id, server_label, name, arguments }
@@ -39,6 +52,7 @@ export function createDelegationHandler(
   callApproval: (req: ApprovalRequest) => Promise<ApprovalResult>,
   onCall: (name: string, ms: number) => void = () => {},
   now: () => number = Date.now,
+  onUsage: (usage: Usage) => void = () => {},
 ): (event: any) => Promise<void> {
   const hostedSince = new Map<string, number>();
   let open = 0;
@@ -91,6 +105,8 @@ export function createDelegationHandler(
       resumes = Math.max(0, resumes - 1);
     }
     if (BACKEND_DONE.includes(inner?.type)) {
+      const u = inner.response?.usage;
+      if (u) onUsage({ input: u.input_tokens ?? 0, cached: u.input_tokens_details?.cached_tokens ?? 0, output: u.output_tokens ?? 0 });
       backend = false;
       settle();
     }
