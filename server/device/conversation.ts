@@ -113,7 +113,7 @@ export function createConversations({
     const restartIdle = () => {
       pauseIdle();
       if (speaking || delegating || reason || farewell) return;
-      idleTimer = setTimeout(() => (userSpoke ? sayGoodbye("follow_up_expired") : void end("follow_up_expired")), settings.getLive().followUpS * 1000 + IDLE_GRACE_MS);
+      idleTimer = setTimeout(() => sayGoodbye("follow_up_expired"), settings.getLive().followUpS * 1000 + IDLE_GRACE_MS);
     };
     const prunePending = () => {
       const oldest = now() - PRE_START_BUFFER_MS;
@@ -131,10 +131,12 @@ export function createConversations({
       return (closing = live.close());
     }
 
-    const endFarewell = () => {
+    /** Bricht eine laufende Ausgabe am Gerät ab und beendet die Sitzung. */
+    const stopNow = (r: EndReason) => {
       if (speaking) link.send(interrupt("stopped", turnId()));
-      void end(farewell!);
+      void end(r);
     };
+    const endFarewell = () => stopNow(farewell!);
 
     /** Lässt GPT Live einen Abschiedssatz sprechen; die Sitzung endet nach dessen Ausgabe mit `r`. */
     function sayGoodbye(r: EndReason) {
@@ -142,8 +144,9 @@ export function createConversations({
       // Texte bis hierher gehören zu ihren Runden, der Abschied hängt sich an die letzte.
       assistant.end();
       user.end();
+      // Ohne Nutzer-Äußerung (Fehlauslösung) spräche das Gerät ins Leere.
       const ordered =
-        settings.getLive().deviceFarewell && !delegating && startedAt !== null && live.send({ type: "session.thinking.append", delegation_id: null, content: FAREWELL_PROMPT });
+        settings.getLive().deviceFarewell && userSpoke && !delegating && startedAt !== null && live.send({ type: "session.thinking.append", delegation_id: null, content: FAREWELL_PROMPT });
       if (!ordered) return void end(r);
       farewell = r;
       stopWord.cancel();
@@ -208,9 +211,8 @@ export function createConversations({
     }
 
     const stopWord = createStopDetector((kind) => {
-      if (kind === "polite") return sayGoodbye("stop");
-      if (speaking) link.send(interrupt("stopped", turnId()));
-      void end("stop");
+      if (kind === "polite") sayGoodbye("stop");
+      else stopNow("stop");
     });
     const user = createTranscript(INPUT_TRANSCRIPT_DELTA, [OUTPUT_TRANSCRIPT_DELTA, DELEGATION_CREATED, SESSION_CLOSED], (text, final) => {
       if (!final) return void (farewell || stopWord.text(text));
@@ -249,21 +251,14 @@ export function createConversations({
       user.handle(e);
       assistant.handle(e);
       delegation(e).catch((err) => console.warn("Delegation fehlgeschlagen:", err instanceof Error ? err.message : err));
-      if (farewell) {
-        if (e.type === OUTPUT_AUDIO_DELTA) output(Buffer.from(String(e.delta), "base64"));
-        return;
-      }
+      if (e.type === OUTPUT_AUDIO_DELTA) return output(Buffer.from(String(e.delta), "base64"));
+      if (farewell) return;
       if (e.type === SESSION_STARTED) {
         startedAt = now();
         prunePending();
         for (const p of pending) live.appendAudio(p.pcm);
         pending = [];
-        limitTimer = setTimeout(() => {
-          if (speaking) link.send(interrupt("stopped", turnId()));
-          void end("limit");
-        }, settings.getLive().sessionMaxS * 1000);
-      } else if (e.type === OUTPUT_AUDIO_DELTA) {
-        output(Buffer.from(String(e.delta), "base64"));
+        limitTimer = setTimeout(() => stopNow("limit"), settings.getLive().sessionMaxS * 1000);
       } else if (e.type === INPUT_TRANSCRIPT_DELTA) {
         userSpoke = true;
         if (speaking) return bargeIn();

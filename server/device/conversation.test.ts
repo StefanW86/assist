@@ -77,6 +77,7 @@ type Device = Awaited<ReturnType<Awaited<ReturnType<typeof setup>>["device"]>>;
 const isFollowUp = (t?: Record<string, unknown>) => t?.phase === "listening" && t.follow_up === true;
 const sentAudio = (s: FakeSession) => s.sent.filter((e) => e.type === "session.output_audio.delta").map((e) => Buffer.from(String(e.delta), "base64"));
 const isLoud = (buf: Buffer) => buf.some((b) => b !== 0);
+const loudMic = () => Buffer.from(new Int16Array(320).fill(5000).buffer);
 
 async function wakeStarted(env: Awaited<ReturnType<typeof setup>>, dev: Device) {
   const n = env.fake.sessions.length;
@@ -375,6 +376,7 @@ async function delegate(s: FakeSession, item: Record<string, unknown>) {
 let callId = 0;
 const fn = (name: string, args: unknown) => ({ type: "function_call", name, call_id: `c${++callId}`, arguments: typeof args === "string" ? args : JSON.stringify(args) });
 const say = (s: FakeSession, text: string) => s.emit({ type: "session.input_transcript.delta", delta: text } as LiveEvent);
+const out = (s: FakeSession, delta: string) => s.emit({ type: "session.output_transcript.delta", delta });
 
 describe("Werkzeuge auf dem Geräte-Weg", () => {
   async function withMcp(confirm: "never" | "always") {
@@ -523,7 +525,7 @@ describe("Werkzeuge auf dem Geräte-Weg", () => {
     const env = await setup();
     const dev = await env.device();
     const s = await wakeStarted(env, dev);
-    dev.ws.send(Buffer.from(new Int16Array(320).fill(5000).buffer));
+    dev.ws.send(loudMic());
     await delay(200);
     dev.ws.send(Buffer.from(new Int16Array(320).fill(100).buffer));
     say(s, "Hallo");
@@ -539,7 +541,6 @@ describe("Werkzeuge auf dem Geräte-Weg", () => {
   });
 
   describe("firstAudioMs bei Ton vor Transkript (feste Uhr)", () => {
-    const loudMic = () => Buffer.from(new Int16Array(320).fill(5000).buffer);
     async function clocked() {
       const clock = { t: 1000 };
       const env = await setup({ now: () => clock.t });
@@ -581,7 +582,6 @@ describe("Werkzeuge auf dem Geräte-Weg", () => {
 });
 
 describe("Begrüßung am Gerät", () => {
-  const loudMic = () => Buffer.from(new Int16Array(320).fill(5000).buffer);
   const startInput = (s: FakeSession) => (s.received[0].session as { input?: { type: string; role: string; content: { type: string; text: string }[] }[] }).input;
 
   it("an: session.start mit genau einer Entwickler-Nachricht samt Begrüßungsauftrag und Uhrzeit; aus: kein input", async () => {
@@ -639,7 +639,7 @@ describe("Begrüßung am Gerät", () => {
     dev.ws.send(loudMic());
     await delay(50);
     clock.t = 1500;
-    s.emit({ type: "session.output_transcript.delta", delta: "Guten Abend!" });
+    out(s, "Guten Abend!");
     await spoken();
 
     clock.t = 50_000;
@@ -649,7 +649,7 @@ describe("Begrüßung am Gerät", () => {
     await delay(50);
     clock.t = 50_400;
     await spoken();
-    s.emit({ type: "session.output_transcript.delta", delta: "Kurz nach sechs." });
+    out(s, "Kurz nach sechs.");
     await delay(50);
     dev.send("stop");
     await vi.waitFor(() => expect(env.records).toHaveLength(1));
@@ -663,7 +663,6 @@ describe("Begrüßung am Gerät", () => {
 describe("Verabschiedung am Gerät", () => {
   const orders = (s: FakeSession) => s.received.filter((e) => e.type === "session.thinking.append");
   const closed = (s: FakeSession) => s.received.some((e) => e.type === "session.close");
-  const out = (s: FakeSession, delta: string) => s.emit({ type: "session.output_transcript.delta", delta });
 
   async function started(opts: Parameters<typeof setup>[0] = {}) {
     const env = await setup({ ...opts, live: { deviceFarewell: true, ...opts.live } });
@@ -721,7 +720,7 @@ describe("Verabschiedung am Gerät", () => {
     const bytes = Buffer.concat(s.audio).length;
     s.speak(1500);
     await vi.waitFor(() => expect(dev.lastPhase()?.phase).toBe("speaking"));
-    for (let i = 0; i < 3; i++) dev.ws.send(Buffer.from(new Int16Array(320).fill(5000).buffer));
+    for (let i = 0; i < 3; i++) dev.ws.send(loudMic());
     say(s, " Moment mal");
     await delay(300);
     expect(Buffer.concat(s.audio).length).toBe(bytes);

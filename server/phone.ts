@@ -4,7 +4,7 @@ import { createHmac } from "node:crypto";
 import { Hono } from "hono";
 import OpenAI from "openai";
 import type { Config } from "./config.ts";
-import { buildSessionConfig } from "./live.ts";
+import { sessionFromSettings } from "./live.ts";
 import type { SettingsStore } from "./settings/store.ts";
 
 const E164 = /^\+[1-9]\d{6,14}$/;
@@ -20,10 +20,8 @@ const marker = (secret: string) => createHmac("sha256", secret).update("sip-call
 export function phoneSessionConfig(settings: SettingsStore): object {
   const servers = settings
     .listServers()
-    .filter((s) => s.enabled && s.mode === "direct" && s.confirm !== "always")
-    .map((s) => ({ ...s, token: settings.getServerSecret(s.id) }));
-  const { model, backendModel } = settings.getLive();
-  const s = buildSessionConfig({ model, backendModel, promptAddition: settings.getPrompt(), servers }) as any;
+    .filter((s) => s.enabled && s.mode === "direct" && s.confirm !== "always");
+  const s = sessionFromSettings(settings, { servers, tools: [] }) as any;
   s.delegation.responses.tools = s.delegation.responses.tools
     .filter((t: any) => t.type !== "function")
     .map((t: any) => (t.type === "mcp" && t.require_approval !== "never" ? { ...t, allowed_tools: { read_only: true }, require_approval: "never" } : t));
