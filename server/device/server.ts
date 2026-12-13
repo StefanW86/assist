@@ -1,0 +1,80 @@
+import { EventEmitter } from "node:events";
+import { createServer, type IncomingMessage } from "node:http";
+import type { Duplex } from "node:stream";
+import { WebSocketServer, type WebSocket } from "ws";
+import type { SettingsStore } from "../settings/store.ts";
+import { hello, parseDeviceMessage, type DeviceMessage } from "./protocol.ts";
+
+export type DeviceLink = {
+  device: { id: number; name: string };
+  send(text: string): void;
+  sendAudio(buf: Buffer): void;
+  close(): void;
+  on(event: "message", cb: (msg: DeviceMessage) => void): void;
+  on(event: "audio", cb: (pcm: Buffer) => void): void;
+  on(event: "close", cb: () => void): void;
+};
+export type DeviceServer = Awaited<ReturnType<typeof startDeviceServer>>;
+
+type Connection = { ws: WebSocket; name: string; connectedSince: string };
+
+const reject = (socket: Duplex, status: string) => {
+  socket.write(`HTTP/1.1 ${status}\r\n\r\n`);
+  socket.destroy();
+};
+
+/** Separate port for devices: only `GET /device/ws` with `?token=`; never logs URL or token. */
+export async function startDeviceServer(opts: { port: number; settings: SettingsStore; onConnect: (link: DeviceLink) => void }) {
+  const connections = new Map<number, Connection>();
+  const wss = new WebSocketServer({ noServer: true });
+  const http = createServer((_req, res) => res.writeHead(404).end());
+
+  http.on("upgrade", (req: IncomingMessage, socket: Duplex, head: Buffer) => {
+    socket.on("error", () => {});
+    const url = URL.parse(req.url ?? "", "http://device");
+    if (req.method !== "GET" || url?.pathname !== "/device/ws") return reject(socket, "404 Not Found");
+    const device = opts.settings.findDeviceByToken(url.searchParams.get("token") ?? "");
+    if (!device) return reject(socket, "401 Unauthorized");
+    wss.handleUpgrade(req, socket, head, (ws) => {
+      ws.on("error", () => {});
+      connections.get(device.id)?.ws.close(4000);
+      const conn = { ws, name: device.name, connectedSince: new Date().toISOString() };
+      connections.set(device.id, conn);
+      const events = new EventEmitter();
+      ws.on("message", (data, isBinary) => {
+        if (isBinary) return void events.emit("audio", data as Buffer);
+        const msg = parseDeviceMessage(String(data));
+        if (msg) events.emit("message", msg);
+      });
+      ws.on("close", () => {
+        if (connections.get(device.id) === conn) connections.delete(device.id);
+        events.emit("close");
+      });
+      ws.send(hello(opts.settings.getLive().followUpS * 1000));
+      opts.onConnect({
+        device: { id: device.id, name: device.name },
+        send: (text) => ws.send(text),
+        sendAudio: (buf) => ws.send(buf, { binary: true }),
+        close: () => ws.close(),
+        on: events.on.bind(events),
+      });
+    });
+  });
+
+  await new Promise<void>((resolve) => http.listen(opts.port, resolve));
+  return {
+    port: (http.address() as { port: number }).port,
+    disconnect(id: number) {
+      connections.get(id)?.ws.close();
+      connections.delete(id);
+    },
+    status: () => [...connections].map(([id, c]) => ({ id, name: c.name, connectedSince: c.connectedSince })),
+    close: () =>
+      new Promise<void>((resolve) => {
+        for (const c of connections.values()) c.ws.terminate();
+        connections.clear();
+        wss.close();
+        http.close(() => resolve());
+      }),
+  };
+}

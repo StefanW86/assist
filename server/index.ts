@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { serve } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { createApp } from "./app.ts";
+import { startDeviceServer } from "./device/server.ts";
 import { loadConfig } from "./config.ts";
 import { createMcpClient } from "./mcp/client.ts";
 import { createLiveClient } from "./live.ts";
@@ -11,11 +12,16 @@ import { openSettingsStore } from "./settings/store.ts";
 if (existsSync(".env")) process.loadEnvFile();
 
 const config = loadConfig(process.env);
+const settings = openSettingsStore(join(config.dataDir, "assist.db"), config.settingsKey);
+// Listens on all interfaces (needed in the container); the LAN binding is done by Compose.
+const devices = config.devicePort ? await startDeviceServer({ port: config.devicePort, settings, onConnect: () => {} }) : null;
+if (devices) console.log(`Geräte-Port ${devices.port}`);
 const app = createApp({
   config,
   live: createLiveClient(config.openaiApiKey),
   ha: createMcpClient(config.haMcpUrl, config.haToken),
-  settings: openSettingsStore(join(config.dataDir, "assist.db"), config.settingsKey),
+  settings,
+  onDeviceChanged: (id) => devices?.disconnect(id),
 });
 
 // Static frontend from dist/ (relative to cwd); SPA fallback for every non-API GET.
