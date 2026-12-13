@@ -1,6 +1,6 @@
 # 0005 – Spec: Timer, Wecker und Webradio am Gerät, Ansicht in der Web-App, Einstellungen nach Bereichen
 
-- **Status:** Ready · **Datum:** 2026-12-13
+- **Status:** In Progress · **Datum:** 2026-12-13
 - **Quelle:** [Plan 0005](../plans/0005-timer-wecker-radio.md) · **Fortschritt:** [tasks.json](0005-timer-wecker-radio.tasks.json)
 - **Größe:** groß (4 Treffer: 12 Aufgaben, Schichten DB/Server/UI/Firmware, > 800 Zeilen, externe Integration) → Orchestrator + Subagenten
 - **Umsetzung:** Skill `stefan:implement`, Branch `feature/0005-timer-wecker-radio` (besteht, enthält den Plan)
