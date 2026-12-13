@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { createServer, login } from "./helpers.ts";
+import { createServer, login, openSection } from "./helpers.ts";
 
 const mcpUrl = `http://127.0.0.1:${process.env.E2E_MCP_PORT ?? 3212}/mcp`;
 const rand = () => Math.random().toString(36).slice(2, 8);
@@ -20,11 +20,11 @@ test.afterEach(async ({ page }) => {
 
 const track = (name: string) => (names.push(name.toLowerCase()), name);
 const openNew = async (page: Page) => {
-  await page.getByRole("button", { name: "Einstellungen" }).click();
+  await openSection(page, "server");
   await page.getByRole("button", { name: "Hinzufügen", exact: true }).click();
 };
 const openServer = async (page: Page, name: string) => {
-  await page.getByRole("button", { name: "Einstellungen" }).click();
+  await openSection(page, "server");
   await page.getByTestId(/^server-/).filter({ hasText: name }).getByText(/127\.0\.0\.1:\d+\/mcp/).click();
 };
 const fill = async (page: Page, v: { name: string; url?: string; description?: string; token?: string }) => {
@@ -48,7 +48,7 @@ test("Anlegen mit Token und Bestätigung „Immer“", async ({ page, isMobile }
   await expect(listed.getByText("Über Assist-Server")).toBeVisible();
   await expect(listed.getByText("Bestätigung: immer")).toBeVisible();
   if (isMobile) {
-    await expect(page).toHaveURL(/#settings$/);
+    await expect(page).toHaveURL(/#settings\/server$/);
     await listed.getByText(/127\.0\.0\.1:\d+\/mcp/).click();
   }
   await expect(page.getByText("Gesetzt", { exact: true })).toBeVisible();
@@ -105,7 +105,7 @@ test("Löschen: Abbrechen behält, Löschen entfernt", async ({ page, isMobile }
 
   await del.click();
   await dialog.getByRole("button", { name: "Löschen", exact: true }).click();
-  await expect(page).toHaveURL(/#settings$/);
+  await expect(page).toHaveURL(/#settings\/server$/);
   await expect(page.getByTestId(`server-${server.id}`)).toHaveCount(0);
   expect((await listServers(page)).some((s) => s.id === server.id)).toBe(false);
 });

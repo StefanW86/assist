@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { createDevice, deleteDevice, login } from "./helpers.ts";
+import { createDevice, deleteDevice, login, openSection } from "./helpers.ts";
 import { connectDevice, runConversation } from "./fixtures/fake-device.ts";
 import { ports } from "./ports.ts";
 
@@ -11,7 +11,7 @@ const devicePort = (name: string) => ports[name as keyof typeof ports].device;
 const refresh = (page: Page) => page.getByRole("button", { name: "Aktualisieren" }).click();
 
 async function openTestPage(page: Page) {
-  await page.getByRole("button", { name: "Einstellungen" }).click();
+  await openSection(page, "system");
   await page.getByRole("link", { name: "Test und Messung" }).click();
   await expect(page).toHaveURL(/#test$/);
 }

@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { login } from "./helpers.ts";
+import { login, openSection } from "./helpers.ts";
 
 const mcpUrl = `http://127.0.0.1:${process.env.E2E_MCP_PORT ?? 3212}/mcp`;
 
@@ -8,7 +8,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 async function openForm(page: Page, token: string) {
-  await page.getByRole("button", { name: "Einstellungen" }).click();
+  await openSection(page, "server");
   await page.getByRole("button", { name: "Hinzufügen", exact: true }).click();
   await page.getByLabel("URL", { exact: true }).fill(mcpUrl);
   await page.getByLabel("Bearer-Token (optional)").fill(token);

@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import type { Section } from "../web/lib/route.ts";
 
 export async function login(page: Page): Promise<void> {
   await page.goto("/");
@@ -46,4 +47,17 @@ export async function deleteDevice(page: Page, id: number): Promise<void> {
 export async function deleteDevicesNamed(page: Page, name: string): Promise<void> {
   const { devices } = (await (await page.request.get("/api/settings")).json()) as { devices: { id: number; name: string }[] };
   for (const d of devices.filter((x) => x.name === name)) await deleteDevice(page, d.id);
+}
+
+/** Öffnet einen Einstellungsbereich: aus dem Gespräch oder von einem anderen Bereich aus (iPhone: erst zurück zur Liste). */
+export async function openSection(page: Page, section: Section): Promise<void> {
+  if (!page.url().includes("#settings")) {
+    await page.getByRole("button", { name: "Einstellungen" }).click();
+    await page.waitForURL(/#settings/);
+  }
+  const link = page.locator(`a[href="#settings/${section}"]`);
+  const back = page.getByRole("button", { name: "Zurück zu den Einstellungen" });
+  await page.getByRole("banner").getByRole("heading").waitFor();
+  if (!(await link.isVisible())) await back.click();
+  await link.click();
 }
