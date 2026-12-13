@@ -76,9 +76,12 @@ describe("Settings-API", () => {
     const b = await setup(a.dir);
     const res = await b.req("GET", "/api/settings");
     expect(res.status).toBe(200);
-    expect(await res.json()).toMatchObject({
+    expect(await res.json()).toEqual({
       prompt: "",
       servers: [{ id: created.id, name: "MyPantry", url: server.url, description: "Vorräte", mode: "proxy", confirm: "writes", enabled: true, hasToken: true }],
+      live: b.store.getLive(),
+      devices: [],
+      deviceEndpoint: null,
     });
     expect(readFileSync(b.file).includes(Buffer.from("geheim"))).toBe(false);
     expect(b.store.getServerSecret(created.id)).toBe("geheim");
@@ -249,6 +252,18 @@ describe("Live-Einstellungen und Geräte", () => {
     const live = { model: "gpt-live-1", followUpS: 2, sessionMaxS: 600, browserIdleS: 300 };
     expect((await s.req("PUT", "/api/settings/live", live)).status).toBe(204);
     expect(((await (await s.req("GET", "/api/settings")).json()) as any).live).toEqual(live);
+  });
+
+  it("PUT /settings/live trennt verbundene Geräte nur, wenn sich followUpS ändert", async () => {
+    const changed: number[] = [];
+    const s = await setup(undefined, { onDeviceChanged: (id) => void changed.push(id) });
+    const a = s.store.createDevice("Küche").device;
+    const b = s.store.createDevice("Flur").device;
+    const live = s.store.getLive();
+    expect((await s.req("PUT", "/api/settings/live", { ...live, sessionMaxS: live.sessionMaxS + 1 })).status).toBe(204);
+    expect(changed).toEqual([]);
+    expect((await s.req("PUT", "/api/settings/live", { ...live, followUpS: live.followUpS + 1 })).status).toBe(204);
+    expect(changed.sort()).toEqual([a.id, b.id].sort());
   });
 
   it("Gerät anlegen: Token nur in der Antwort, Name eindeutig", async () => {

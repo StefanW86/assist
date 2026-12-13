@@ -88,6 +88,34 @@ describe("openLiveSession (Fake)", () => {
     expect(ends[0]).toMatchObject({ requested: true, billedSeconds: null });
   });
 
+  it("Gegenstelle beantwortet den Close-Handshake nicht: close() löst auf, onEnd genau einmal", async () => {
+    fake.options.ignoreHandshake = true;
+    const { live, ends } = open({ closeTimeoutMs: 200 });
+    await live.started;
+    await Promise.race([live.close(), new Promise((_, rej) => setTimeout(() => rej(new Error("close hängt")), 1500))]);
+    expect(ends).toEqual([{ requested: true, reason: "close_requested", billedSeconds: null }]);
+    await new Promise((r) => setTimeout(r, 300));
+    expect(ends).toHaveLength(1);
+  });
+
+  it("Gegenstelle beantwortet den Close-Handshake nicht: terminate() löst onEnd binnen der Frist aus", async () => {
+    fake.options.ignoreHandshake = true;
+    const { live, ends } = open({ closeTimeoutMs: 200 });
+    await live.started;
+    live.terminate();
+    await vi.waitFor(() => expect(ends).toEqual([{ requested: true, reason: "close_requested", billedSeconds: null }]), { timeout: 1000 });
+  });
+
+  it("nicht parsbares Text-Frame wird ignoriert, die Sitzung läuft weiter", async () => {
+    const { live, events } = open();
+    await live.started;
+    fake.sessions[0].emitRaw("{kaputt");
+    fake.sessions[0].emit({ type: "x.danach" });
+    await vi.waitFor(() => expect(events.map((e) => e.type)).toContain("x.danach"));
+    expect(live.send({ type: "x" })).toBe(true);
+    live.terminate();
+  });
+
   it("failStart: started lehnt ab, Socket zu, onEnd genau einmal", async () => {
     fake.options.failStart = "invalid_request_error";
     const { live, ends } = open();

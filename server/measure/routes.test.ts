@@ -144,6 +144,12 @@ describe("POST /api/conversations", () => {
     expect((await env.getTest()).conversations[0]).toMatchObject({ source: "browser", deviceName: null, endReason: "user", billedSeconds: 30, wallSeconds: 30, setupMs: 400, rounds: valid.rounds });
   });
 
+  it("größte gültige Meldung (50 Runden mit je 2 × 2000 Zeichen) → 204", async () => {
+    const env = await setup();
+    const round = { user: "x".repeat(2000), assistant: "y".repeat(2000), firstAudioMs: null, tools: [] };
+    expect((await env.req("POST", "/api/conversations", { ...valid, rounds: Array.from({ length: 50 }, () => round) })).status).toBe(204);
+  });
+
   it.each([
     ["Geräte-Grund watchdog", { endReason: "watchdog" }],
     ["51 Runden", { rounds: Array.from({ length: 51 }, () => valid.rounds[0]) }],

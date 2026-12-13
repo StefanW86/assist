@@ -225,6 +225,22 @@ describe("createConversations", () => {
     });
   }
 
+  it("deviceName: aktueller Name zum Gesprächsende; nach Löschen des Geräts der Name der Verbindung", async () => {
+    const env = await setup();
+    const dev = await env.device("Küche");
+    const id = env.settings.listDevices()[0].id;
+    await wakeStarted(env, dev);
+    env.settings.updateDevice(id, { name: "Flur", enabled: true });
+    dev.send("stop");
+    await vi.waitFor(() => expect(env.records).toHaveLength(1));
+    expect(env.records[0].deviceName).toBe("Flur");
+    await wakeStarted(env, dev);
+    env.settings.deleteDevice(id);
+    dev.send("stop");
+    await vi.waitFor(() => expect(env.records).toHaveLength(2));
+    expect(env.records[1].deviceName).toBe("Küche");
+  });
+
   it("stop → session.close sofort, Grund stop; Trennen → Grund disconnect", async () => {
     const env = await setup();
     const dev = await env.device();
@@ -530,5 +546,36 @@ describe("Werkzeuge auf dem Geräte-Weg", () => {
       await vi.waitFor(() => expect(env.records).toHaveLength(1));
       expect(env.records[0].rounds.map((r) => [r.user, r.firstAudioMs])).toEqual([["Hallo", 700], ["Danke", 400]]);
     });
+  });
+});
+
+describe("loadSession-Läufe", () => {
+  it("nur das Ergebnis des zuletzt gestarteten Laufs zählt, auch wenn ein früherer später fertig wird", async () => {
+    const settings = openSettingsStore(":memory:", KEY);
+    cleanup.push(() => settings.close());
+    const runs: ((r: { servers: never[]; tools: object[] }) => void)[] = [];
+    const tools = {
+      callTool: async () => null,
+      approve: async () => false,
+      addUtterance() {},
+      loadSession: () => new Promise<{ servers: never[]; tools: object[] }>((res) => runs.push(res)),
+    } as never;
+    const sessions: any[] = [];
+    const openLive = ((o: { session: object }) => (sessions.push(o.session), { started: Promise.resolve(), appendAudio() {}, send: () => true, close: async () => {}, terminate() {} })) as unknown as typeof openLiveSession;
+    const config = { openaiApiKey: "k", liveWsUrl: "ws://x", liveBackendModel: "m", haConfirmEntities: [], haEntityAllowlist: null } as unknown as Config;
+    const conversations = createConversations({ settings, config, tools, openLive, onEnd() {} });
+    const handlers: Record<string, (m?: unknown) => void> = {};
+    const link = { device: { id: 1, name: "A" }, send() {}, sendAudio() {}, close() {}, on: (e: string, cb: (m?: unknown) => void) => void (handlers[e] = cb) } as never;
+    conversations.attach(link);
+    conversations.attach(link);
+    expect(runs).toHaveLength(2);
+    runs[1]({ servers: [], tools: [{ type: "function", name: "neu" }] });
+    await delay(10);
+    runs[0]({ servers: [], tools: [{ type: "function", name: "alt" }] });
+    await delay(10);
+    handlers.message("wake");
+    const names = (sessions[0].delegation.responses.tools as { name?: string }[]).map((t) => t.name);
+    expect(names).toContain("neu");
+    expect(names).not.toContain("alt");
   });
 });
