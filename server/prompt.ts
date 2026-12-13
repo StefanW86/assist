@@ -119,3 +119,9 @@ export function withAdditions(base: string, servicesHint: string, { promptAdditi
   const notes = promptAddition.trim() ? `\n\n# Hinweise des Nutzers\n${promptAddition.trim()}` : "";
   return base + services + notes;
 }
+
+const BERLIN_TIME = new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", hour: "2-digit", minute: "2-digit" });
+
+/** Auftrag an GPT Live, das Gespräch am Gerät selbst zu eröffnen; die Uhrzeit kennt das Modell sonst nicht. */
+export const greetingPrompt = (at: number) =>
+  `Die Person hat dich gerade mit dem Aktivierungswort gerufen. Es ist ${BERLIN_TIME.format(at)} Uhr. Begrüße sie jetzt mit einem einzigen kurzen Satz auf Deutsch und höre dann zu.`;

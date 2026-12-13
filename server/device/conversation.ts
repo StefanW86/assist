@@ -2,7 +2,7 @@ import type { Config } from "../config.ts";
 import { createDelegationHandler, createTranscript, DELEGATION_CREATED, INPUT_TRANSCRIPT_DELTA, OUTPUT_TRANSCRIPT_DELTA, SESSION_CLOSED } from "../delegation.ts";
 import { sessionFromSettings } from "../live.ts";
 import { type LiveEnd, openLiveSession } from "../live-ws.ts";
-import { SPEAKER_HINT } from "../prompt.ts";
+import { greetingPrompt, SPEAKER_HINT } from "../prompt.ts";
 import type { SettingsStore } from "../settings/store.ts";
 import { createStopDetector } from "../stopWords.ts";
 import type { Tools } from "../tools.ts";
@@ -63,9 +63,10 @@ export function createConversations({
       (e) => console.warn("MCP-Server laden fehlgeschlagen:", e instanceof Error ? e.message : e),
     );
   };
-  const buildSession = () => ({
+  const buildSession = (greeting: boolean) => ({
     ...sessionFromSettings(settings, loaded ?? { servers: [], tools: [] }, SPEAKER_HINT),
     audio: { format: { type: "audio/pcm", rate: 24000 } },
+    ...(greeting ? { input: [{ type: "message", role: "developer", content: [{ type: "input_text", text: greetingPrompt(now()) }] }] } : {}),
   });
   const watchdog = createWatchdog({ now, limitMs: () => settings.getLive().sessionMaxS * 1000 + WATCHDOG_GRACE_MS });
 
@@ -81,6 +82,8 @@ export function createConversations({
     let discarding = false;
     let delegating = false;
     let followUp = false;
+    // Bis zur ersten Ausgabe bzw. Äußerung: die Begrüßung ist keine Antwort und wird nicht gemessen.
+    let greeting = settings.getLive().deviceGreeting;
     let silentSince: number | null = null;
     let lastLoudInputAt: number | null = null;
     let idleTimer: NodeJS.Timeout | undefined;
@@ -95,7 +98,8 @@ export function createConversations({
       roundAt = now();
       return rounds[rounds.length - 1];
     };
-    const round = () => rounds.at(-1) ?? addRound("");
+    // Assistenten-Text ohne Nutzer-Äußerung (Begrüßung): eigene Runde, die keine Latenz bekommt.
+    const round = () => rounds.at(-1) ?? (rounds.push({ user: "", assistant: "", firstAudioMs: null, tools: [] }), rounds[0]);
 
     const setPhase = (name: string, extra?: Record<string, unknown>) => link.send(phase(name, turnId(), extra));
     const pauseIdle = () => clearTimeout(idleTimer);
@@ -125,11 +129,13 @@ export function createConversations({
       speaking = false;
       followUp = false;
       discarding = true;
+      greeting = false;
       silentSince = null;
       restartIdle();
     }
 
     function answerEnd() {
+      greeting = false;
       if (delegating) return setPhase("thinking");
       followUp = true;
       setPhase("listening", { follow_up: true });
@@ -150,7 +156,7 @@ export function createConversations({
       if (loud && !speaking) {
         speaking = true;
         followUp = false;
-        if (lastLoudInputAt !== null) {
+        if (lastLoudInputAt !== null && !greeting) {
           const ms = Math.max(0, t - lastLoudInputAt);
           // Die Runde dieser Äußerung gehört nur dazu, wenn sie nach dem letzten lauten Mikrofon-Paket entstand.
           if (roundAt >= lastLoudInputAt) rounds[rounds.length - 1].firstAudioMs ??= ms;
@@ -221,6 +227,7 @@ export function createConversations({
         output(Buffer.from(String(e.delta), "base64"));
       } else if (e.type === INPUT_TRANSCRIPT_DELTA) {
         if (speaking) return bargeIn();
+        greeting = false;
         if (followUp) setPhase("listening");
         followUp = false;
         restartIdle();
@@ -260,7 +267,7 @@ export function createConversations({
       });
     }
 
-    const live = openLive({ url: config.liveWsUrl, apiKey: config.openaiApiKey, session: buildSession(), onEvent, onEnd: finished });
+    const live = openLive({ url: config.liveWsUrl, apiKey: config.openaiApiKey, session: buildSession(greeting), onEvent, onEnd: finished });
     const watched = {
       startedAt: wakeAt,
       terminate() {
