@@ -9,7 +9,7 @@ test("Prompt-Zusatz speichern und nach Neuladen wiederfinden", async ({ page }) 
   try {
     await page.getByRole("button", { name: "Einstellungen" }).click();
     const area = page.getByLabel("Zusatz für den Assistenten");
-    const save = page.getByRole("button", { name: "Speichern" });
+    const save = page.locator("section").filter({ hasText: "Systemprompt" }).getByRole("button", { name: "Speichern" });
     await expect(save).toBeDisabled();
     await area.fill("Antworte immer kurz.");
     await expect(page.getByText("· 20 / 4000")).toBeVisible();
