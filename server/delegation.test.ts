@@ -193,3 +193,49 @@ describe("createTranscript", () => {
     expect(onText.mock.calls).toEqual([[" Ja ", false], ["Ja", true]]);
   });
 });
+
+describe("createDelegationHandler: Aufrufe messen", () => {
+  const inner = (type: string, item: object) => ({ type: "response.event", delegation_id: "d1", event: { type, item } });
+  function measured() {
+    let t = 1000;
+    const calls: { name: string; ms: number }[] = [];
+    const callTool = vi.fn(async () => {
+      t += 40;
+      return { ok: true };
+    });
+    const handle = createDelegationHandler(vi.fn(), callTool, vi.fn(), vi.fn(async () => ({ approve: true })), (name, ms) => calls.push({ name, ms }), () => t);
+    return { calls, handle, advance: (ms: number) => (t += ms) };
+  }
+
+  it("misst Function-Calls über ihre Ausführung", async () => {
+    const m = measured();
+    await m.handle(call("ha_search", "{}"));
+    expect(m.calls).toEqual([{ name: "ha_search", ms: 40 }]);
+  });
+
+  it("misst Aufrufe, die OpenAI selbst ausführt, von added bis done", async () => {
+    const m = measured();
+    await m.handle(inner("response.output_item.added", { type: "mcp_list_tools", id: "l1", server_label: "m5" }));
+    m.advance(300);
+    await m.handle(inner("response.output_item.done", { type: "mcp_list_tools", id: "l1", server_label: "m5" }));
+    await m.handle(inner("response.output_item.added", { type: "mcp_call", id: "x1", server_label: "m5", name: "einkauf_liste_lesen" }));
+    await m.handle(inner("response.output_item.added", { type: "web_search_call", id: "w1" }));
+    m.advance(700);
+    await m.handle(inner("response.output_item.done", { type: "web_search_call", id: "w1" }));
+    m.advance(500);
+    await m.handle(inner("response.output_item.done", { type: "mcp_call", id: "x1", server_label: "m5", name: "einkauf_liste_lesen" }));
+    expect(m.calls).toEqual([
+      { name: "m5:list_tools", ms: 300 },
+      { name: "web_search", ms: 700 },
+      { name: "m5_einkauf_liste_lesen", ms: 1200 },
+    ]);
+  });
+
+  it("meldet nichts für Nachrichten und für done ohne added", async () => {
+    const m = measured();
+    await m.handle(inner("response.output_item.added", { type: "message", id: "n1" }));
+    await m.handle(inner("response.output_item.done", { type: "message", id: "n1" }));
+    await m.handle(inner("response.output_item.done", { type: "mcp_call", id: "x9", server_label: "m5", name: "a" }));
+    expect(m.calls).toEqual([]);
+  });
+});
