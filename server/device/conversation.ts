@@ -180,10 +180,7 @@ export function createConversations({
       (msg) => !reason && live.send(msg),
       async (name, args) => {
         user.end();
-        const t0 = now();
-        const result = await tools.callTool(name, args as Record<string, unknown>);
-        round().tools.push({ name, ms: now() - t0 });
-        return result;
+        return tools.callTool(name, args as Record<string, unknown>);
       },
       // Der Handler kennt offene Aufrufe und ausstehende response.create; ein response.completed allein beendet nichts.
       (active) => {
@@ -195,6 +192,8 @@ export function createConversations({
         user.end();
         return tools.approve(req);
       },
+      (name, ms) => round().tools.push({ name, ms }),
+      now,
     );
 
     function onEvent(raw: unknown) {

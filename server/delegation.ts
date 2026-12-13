@@ -4,6 +4,7 @@ export const DELEGATION_CREATED = "session.delegation.created";
 export const RESPONSE_EVENT = "response.event"; // Umschlag, inneres Event in `event`
 // item: { type: "function_call", name, arguments, call_id } oder { type: "mcp_approval_request", id, server_label, name, arguments }
 export const OUTPUT_ITEM_DONE = "response.output_item.done";
+export const OUTPUT_ITEM_ADDED = "response.output_item.added";
 export const BACKEND_STARTED = "response.created";
 // Doku nennt kein eigenes "Delegation fertig"-Event; das Backend-Response-Ende ist das Signal.
 export const BACKEND_DONE = ["response.completed", "response.failed", "response.incomplete", "response.cancelled"];
@@ -24,12 +25,22 @@ export function toolPath(name: string): string | undefined {
 export type ApprovalRequest = { server_label: string; name: string; arguments: unknown };
 export type ApprovalResult = { approve: boolean; reason?: string };
 
+/** Name eines Aufrufs, den OpenAI selbst ausführt (Direkt-MCP, Web-Suche); undefined für alles andere. */
+function hostedCallName(item: any): string | undefined {
+  if (item?.type === "mcp_call") return `${item.server_label}_${item.name}`;
+  if (item?.type === "mcp_list_tools") return `${item.server_label}:list_tools`;
+  if (item?.type === "web_search_call") return "web_search";
+}
+
 export function createDelegationHandler(
   send: (msg: object) => unknown,
   callTool: (name: string, args: unknown) => Promise<unknown>,
   onWorking: (active: boolean) => void,
   callApproval: (req: ApprovalRequest) => Promise<ApprovalResult>,
+  onCall: (name: string, ms: number) => void = () => {},
+  now: () => number = Date.now,
 ): (event: any) => Promise<void> {
+  const hostedSince = new Map<string, number>();
   let open = 0;
   let backend = false;
   let resumes = 0; // gesendete response.create ohne zugehoeriges response.created
@@ -84,9 +95,17 @@ export function createDelegationHandler(
       settle();
     }
     const item = inner?.item;
+    const hosted = hostedCallName(item);
+    if (hosted && inner.type === OUTPUT_ITEM_ADDED) hostedSince.set(item.id, now());
+    if (hosted && inner.type === OUTPUT_ITEM_DONE && hostedSince.has(item.id)) {
+      onCall(hosted, now() - hostedSince.get(item.id)!);
+      hostedSince.delete(item.id);
+    }
     if (inner?.type !== OUTPUT_ITEM_DONE || (item?.type !== "function_call" && item?.type !== "mcp_approval_request")) return;
     open++;
+    const t0 = now();
     const reply = await answer(item); // answer wirft nie
+    if (item.type === "function_call") onCall(item.name, now() - t0);
     open--;
     try {
       send({ type: "response.item.create", item: reply });
