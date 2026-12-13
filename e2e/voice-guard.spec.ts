@@ -55,4 +55,21 @@ test.describe("Kostenschutz im Browser", () => {
     await expect(page.getByText("Bereit")).toBeVisible();
     await expect.poll(async () => (await conversations(page, "hidden")).length).toBeGreaterThan(0);
   });
+
+  test("Verbergen schließt laufende Transkripte ab: die letzte Runde ist vollständig", async ({ page }) => {
+    const marker = Math.random().toString(36).slice(2, 8);
+    await start(page, 60);
+    await page.evaluate((m) => {
+      const live = (window as any).__live;
+      live.emit({ type: "session.input_transcript.delta", delta: `Frage ${m}` });
+      live.emit({ type: "session.output_transcript.delta", delta: `Antwort ${m}` });
+    }, marker);
+    await page.evaluate(() => {
+      Object.defineProperty(document, "hidden", { value: true, configurable: true });
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await expect
+      .poll(async () => (await conversations(page, "hidden")).flatMap((c: any) => c.rounds).filter((r: any) => r.user === `Frage ${marker}`).map((r: any) => r.assistant))
+      .toEqual([`Antwort ${marker}`]);
+  });
 });
