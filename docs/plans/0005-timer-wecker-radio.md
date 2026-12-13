@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-13
+- **Design:** https://claude.ai/artifact/SrxJBkA4H26Nc8keFyQhhv#page-p0005 (freigegeben 2026-12-13)
 
 ## Intent
 Assist soll beim Kochen helfen: mehrere Timer und Wecker per Sprache, die am ReSpeaker klingeln, und Webradio auf dem Lautsprecher des Geräts. Auslöser: Der ReSpeaker „Küche“ hängt seit Spec 0003 direkt an Assist, kann bisher aber nur Gespräche führen. Weitere ReSpeaker in anderen Räumen folgen; alles wird je Gerät gedacht.
