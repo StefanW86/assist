@@ -213,7 +213,7 @@ describe("createConversations", () => {
       await vi.waitFor(() => expect(dev.lastPhase()?.phase).toBe("speaking"));
       await delay(200);
       if (trigger === "interrupt vom Gerät") dev.send("interrupt");
-      else s.emit({ type: "session.input_transcript.delta", delta: "halt" });
+      else s.emit({ type: "session.input_transcript.delta", delta: "Moment mal" });
       await vi.waitFor(() => expect(dev.texts().at(-1)).toEqual({ type: "interrupt", reason: "barge_in", turn_id: 1 }));
       const interruptIdx = dev.msgs.length - 1;
       // Rest der lauten Ausgabe (≤ 800 ms) + Stille (600 ms) = 1400 ms; die Wartezeit liegt ≥ 200 ms hinter dem Ende des
@@ -253,6 +253,22 @@ describe("createConversations", () => {
     dev.ws.close();
     await vi.waitFor(() => expect(env.records.map((r) => r.endReason)).toEqual(["stop", "disconnect"]));
     expect(s2.received.some((e) => e.type === "session.close")).toBe(true);
+  });
+
+  it("Stopp-Wort beendet die Sitzung vor Ablauf des Nachfrage-Fensters mit Grund stop; ein längerer Satz nicht", async () => {
+    const env = await setup();
+    const dev = await env.device();
+    const s = await wakeStarted(env, dev);
+    s.emit({ type: "session.input_transcript.delta", delta: "Stopp" } as LiveEvent);
+    s.emit({ type: "session.input_transcript.delta", delta: " die Musik" } as LiveEvent);
+    await delay(1000);
+    expect(s.received.some((e) => e.type === "session.close")).toBe(false);
+    s.emit({ type: "session.output_transcript.delta", delta: "Mache ich." } as LiveEvent);
+    s.emit({ type: "session.input_transcript.delta", delta: "Okay, danke." } as LiveEvent);
+    await vi.waitFor(() => expect(s.received.some((e) => e.type === "session.close")).toBe(true), { timeout: 1200 });
+    await vi.waitFor(() => expect(env.records.map((r) => r.endReason)).toEqual(["stop"]));
+    expect(dev.lastPhase()?.phase).toBe("idle");
+    expect(env.records[0].rounds.map((r) => r.user)).toEqual(["Stopp die Musik", "Okay, danke."]);
   });
 
   it("Aufbau scheitert → error session_failed und idle; nächstes wake funktioniert", async () => {
