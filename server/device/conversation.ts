@@ -7,7 +7,7 @@ import type { SettingsStore } from "../settings/store.ts";
 import { createStopDetector } from "../stopWords.ts";
 import type { Tools } from "../tools.ts";
 import type { Round } from "../measure/store.ts";
-import { createUpsampler, rms } from "./audio.ts";
+import { amplify, createUpsampler, rms } from "./audio.ts";
 import { error, interrupt, phase } from "./protocol.ts";
 import type { DeviceLink } from "./server.ts";
 import { createWatchdog } from "./watchdog.ts";
@@ -76,6 +76,7 @@ export function createConversations({
   function start(link: DeviceLink, turnId: () => number, done: (c: Conversation) => void): Conversation {
     const wakeAt = now();
     const upsample = createUpsampler();
+    const gain = settings.getLive().deviceGainPct / 100;
     let pending: { at: number; pcm: Buffer }[] = [];
     let startedAt: number | null = null;
     let reason: EndReason | null = null;
@@ -200,7 +201,7 @@ export function createConversations({
         setPhase("speaking");
       }
       if (!speaking) return;
-      link.sendAudio(pcm);
+      link.sendAudio(amplify(pcm, gain));
       if (answerOver) {
         speaking = false;
         if (farewell) void end(farewell);

@@ -35,6 +35,7 @@ const LIVE_KEYS: Record<keyof LiveSettings, string> = {
   followUpS: "follow_up_s",
   sessionMaxS: "session_max_s",
   browserIdleS: "browser_idle_s",
+  deviceGainPct: "device_gain_pct",
   deviceGreeting: "device_greeting",
   deviceFarewell: "device_farewell",
 };
