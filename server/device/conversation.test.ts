@@ -581,6 +581,25 @@ describe("Werkzeuge auf dem Geräte-Weg", () => {
   });
 });
 
+describe("Verstärkung am Gerät", () => {
+  const peak = (bufs: Buffer[]) => {
+    const all = Buffer.concat(bufs);
+    let max = 0;
+    for (let i = 0; i + 1 < all.length; i += 2) max = Math.max(max, Math.abs(all.readInt16LE(i)));
+    return max;
+  };
+
+  it("200 %: das Gerät bekommt die Antwort doppelt so laut wie von Live gesendet (Fake-Sinus 8000 → 16000)", async () => {
+    const env = await setup({ live: { deviceGainPct: 200 } });
+    const dev = await env.device();
+    const s = await wakeStarted(env, dev);
+    await answer(dev, s);
+    const got = peak(dev.msgs.filter((m) => m.audio).map((m) => m.audio!));
+    expect(got).toBeGreaterThan(15500);
+    expect(got).toBeLessThanOrEqual(16000);
+  });
+});
+
 describe("Begrüßung am Gerät", () => {
   const startInput = (s: FakeSession) => (s.received[0].session as { input?: { type: string; role: string; content: { type: string; text: string }[] }[] }).input;
 

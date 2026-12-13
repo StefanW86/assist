@@ -28,6 +28,7 @@ const NUMBERS = [
   { key: "followUpS", label: "Nachfrage-Fenster", hint: "Sekunden (2–30), in denen der Assistent nach einer Antwort weiter zuhört." },
   { key: "sessionMaxS", label: "Obergrenze je Sitzung", hint: "Sekunden (30–600), nach denen eine Sitzung endet." },
   { key: "browserIdleS", label: "Leerlauf im Browser", hint: "Sekunden (5–300) ohne Sprache, bis der Browser die Sitzung beendet." },
+  { key: "deviceGainPct", label: "Verstärkung am Gerät", hint: "Prozent (100–800): hebt die Stimme des Assistenten am Gerät an, 100 = unverändert, 300 ≈ doppelt so laut. Gilt ab dem nächsten Gespräch." },
 ] as const;
 
 export function LiveForm({ initial, onUnauthorized }: { initial: LiveSettings; onUnauthorized: () => void }) {
@@ -40,7 +41,7 @@ export function LiveForm({ initial, onUnauthorized }: { initial: LiveSettings; o
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  const current: LiveSettings = { model, backendModel, ...switches, followUpS: Number(numbers.followUpS), sessionMaxS: Number(numbers.sessionMaxS), browserIdleS: Number(numbers.browserIdleS) };
+  const current: LiveSettings = { model, backendModel, ...switches, followUpS: Number(numbers.followUpS), sessionMaxS: Number(numbers.sessionMaxS), browserIdleS: Number(numbers.browserIdleS), deviceGainPct: Number(numbers.deviceGainPct) };
   const dirty = (Object.keys(current) as (keyof LiveSettings)[]).some((k) => current[k] !== saved[k]);
 
   async function save() {

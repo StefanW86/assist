@@ -60,12 +60,12 @@ describe("Geräte", () => {
 });
 
 describe("Live-Einstellungen", () => {
-  const defaults = { model: "gpt-live-1.1", backendModel: "gpt-6-luna", followUpS: 6, sessionMaxS: 120, browserIdleS: 20, deviceGreeting: false, deviceFarewell: false };
+  const defaults = { model: "gpt-live-1.1", backendModel: "gpt-6-luna", followUpS: 6, sessionMaxS: 120, browserIdleS: 20, deviceGainPct: 100, deviceGreeting: false, deviceFarewell: false };
 
   it("Standardwerte, dann gesetzte Werte", () => {
     const { store } = open();
     expect(store.getLive()).toEqual(defaults);
-    const v = { model: "gpt-live-1" as const, backendModel: "gpt-6-sol" as const, followUpS: 3, sessionMaxS: 60, browserIdleS: 10, deviceGreeting: true, deviceFarewell: false };
+    const v = { model: "gpt-live-1" as const, backendModel: "gpt-6-sol" as const, followUpS: 3, sessionMaxS: 60, browserIdleS: 10, deviceGainPct: 350, deviceGreeting: true, deviceFarewell: false };
     store.setLive(v);
     expect(store.getLive()).toEqual(v);
   });

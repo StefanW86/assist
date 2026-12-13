@@ -24,12 +24,14 @@ export type LiveSettings = {
   followUpS: number;
   sessionMaxS: number;
   browserIdleS: number;
+  /** Verstärkung der Sprachausgabe am Gerät in Prozent (100 = unverändert). */
+  deviceGainPct: number;
   deviceGreeting: boolean;
   deviceFarewell: boolean;
 };
-export const LIVE_DEFAULTS: LiveSettings = { model: "gpt-live-1.1", backendModel: "gpt-6-luna", followUpS: 6, sessionMaxS: 120, browserIdleS: 20, deviceGreeting: false, deviceFarewell: false };
+export const LIVE_DEFAULTS: LiveSettings = { model: "gpt-live-1.1", backendModel: "gpt-6-luna", followUpS: 6, sessionMaxS: 120, browserIdleS: 20, deviceGainPct: 100, deviceGreeting: false, deviceFarewell: false };
 export const isBackendModel = (v: unknown): v is BackendModel => includes(BACKEND_MODELS, v);
-const LIVE_LIMITS = { followUpS: [2, 30], sessionMaxS: [30, 600], browserIdleS: [5, 300] } as const;
+const LIVE_LIMITS = { followUpS: [2, 30], sessionMaxS: [30, 600], browserIdleS: [5, 300], deviceGainPct: [100, 800] } as const;
 export type FieldErrors = Record<string, string>;
 
 const INVALID = "Ungültiger Wert.";

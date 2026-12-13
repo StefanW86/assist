@@ -29,3 +29,22 @@ export function createUpsampler(): (pcm16k: Buffer) => Buffer {
     return buf;
   };
 }
+
+const FULL = 32767;
+const KNEE = 0.6 * FULL;
+
+/**
+ * PCM s16le um `gain` lauter. Bis zum Knie linear, darüber weich begrenzt (tanh): Spitzen werden gestaucht statt abgeschnitten,
+ * so bleibt Sprache auch bei hoher Verstärkung verständlich.
+ */
+export function amplify(pcm: Buffer, gain: number): Buffer {
+  if (gain === 1) return pcm;
+  const out = Buffer.alloc(pcm.length);
+  for (let i = 0; i + 1 < pcm.length; i += 2) {
+    const v = pcm.readInt16LE(i) * gain;
+    const a = Math.abs(v);
+    const limited = a <= KNEE ? a : KNEE + (FULL - KNEE) * Math.tanh((a - KNEE) / (FULL - KNEE));
+    out.writeInt16LE(Math.round(Math.sign(v) * limited), i);
+  }
+  return out;
+}
