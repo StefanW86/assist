@@ -1,7 +1,7 @@
 import { EventEmitter } from "node:events";
 import { createServer, type IncomingMessage } from "node:http";
 import type { Duplex } from "node:stream";
-import { WebSocketServer, type WebSocket } from "ws";
+import WebSocket, { WebSocketServer } from "ws";
 import type { SettingsStore } from "../settings/store.ts";
 import { hello, parseDeviceMessage, type DeviceMessage } from "./protocol.ts";
 
@@ -67,6 +67,12 @@ export async function startDeviceServer(opts: { port: number; settings: Settings
     disconnect(id: number) {
       connections.get(id)?.ws.close();
       connections.delete(id);
+    },
+    send(id: number, text: string) {
+      const ws = connections.get(id)?.ws;
+      if (ws?.readyState !== WebSocket.OPEN) return false;
+      ws.send(text);
+      return true;
     },
     status: () => [...connections].map(([id, c]) => ({ id, name: c.name, connectedSince: c.connectedSince })),
     close: () =>

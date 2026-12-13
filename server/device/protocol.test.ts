@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { error, hello, parseDeviceMessage, phase } from "./protocol.ts";
+import { error, hello, ring, parseDeviceMessage, phase } from "./protocol.ts";
+
+describe("ring", () => {
+  it("ist exakt die Zeichenkette", () => {
+    expect(ring()).toBe('{"type":"ring"}');
+  });
+});
 
 describe("Geräteprotokoll", () => {
   it("hello mit Nachlauf-Fenster", () => {

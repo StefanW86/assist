@@ -96,6 +96,21 @@ describe("Geräte-Port", () => {
     expect(server.status()).toHaveLength(1);
   });
 
+  it("send(id, text) erreicht das verbundene Gerät, sonst false", async () => {
+    const { settings, server, url } = await setup();
+    const { device, token } = settings.createDevice("Küche");
+    expect(server.send(device.id, "x")).toBe(false);
+    const c = await connect(url(token));
+    await c.first;
+    const next = new Promise<string>((r) => c.ws.once("message", (d) => r(String(d))));
+    expect(server.send(device.id, '{"type":"ring"}')).toBe(true);
+    expect(await next).toBe('{"type":"ring"}');
+    expect(server.send(device.id + 99, "x")).toBe(false);
+    c.ws.close();
+    await c.closed;
+    await vi.waitFor(() => expect(server.send(device.id, "x")).toBe(false));
+  });
+
   it("disconnect(id) trennt", async () => {
     const { settings, server, url } = await setup();
     const { device, token } = settings.createDevice("Küche");

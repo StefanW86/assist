@@ -3,6 +3,9 @@ import { join } from "node:path";
 import { serve } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { createApp } from "./app.ts";
+import { ring } from "./device/protocol.ts";
+import { createScheduler } from "./schedule/scheduler.ts";
+import { openScheduleStore } from "./schedule/store.ts";
 import { createConversations } from "./device/conversation.ts";
 import { startDeviceServer } from "./device/server.ts";
 import { loadConfig } from "./config.ts";
@@ -25,6 +28,9 @@ const tools = createTools({ ha, config, settings, store: new ConfirmationStore(D
 const conversations = createConversations({ settings, config, tools, onEnd: (r) => measure.add({ source: "device", ...r }) });
 const devices = config.devicePort ? await startDeviceServer({ port: config.devicePort, settings, onConnect: conversations.attach }) : null;
 if (devices) console.log(`Geräte-Port ${devices.port}`);
+const schedule = openScheduleStore(join(config.dataDir, "assist.db"), Date.now);
+const scheduler = createScheduler({ store: schedule, ring: (id) => devices?.send(id, ring()) ?? false, now: Date.now });
+scheduler.start();
 const app = createApp({
   config,
   live: createLiveClient(config.openaiApiKey),
@@ -45,6 +51,7 @@ serve({ fetch: app.fetch, port: config.port }, (info) => console.log(`assist lä
 
 for (const signal of ["SIGTERM", "SIGINT"] as const) {
   process.once(signal, async () => {
+    scheduler.stop();
     await conversations.closeAll("shutdown");
     process.exit(0);
   });
