@@ -2,7 +2,7 @@ import type { Config } from "../config.ts";
 import { createDelegationHandler, createTranscript, DELEGATION_CREATED, INPUT_TRANSCRIPT_DELTA, OUTPUT_TRANSCRIPT_DELTA, SESSION_CLOSED } from "../delegation.ts";
 import { sessionFromSettings } from "../live.ts";
 import { type LiveEnd, openLiveSession } from "../live-ws.ts";
-import { greetingPrompt, SPEAKER_HINT } from "../prompt.ts";
+import { FAREWELL_PROMPT, greetingPrompt, SPEAKER_HINT } from "../prompt.ts";
 import type { SettingsStore } from "../settings/store.ts";
 import { createStopDetector } from "../stopWords.ts";
 import type { Tools } from "../tools.ts";
@@ -43,6 +43,7 @@ export function createConversations({
   tools,
   openLive = openLiveSession,
   now = Date.now,
+  farewellLimits = { startMs: 3000, maxMs: 8000 },
   onEnd,
 }: {
   settings: SettingsStore;
@@ -50,6 +51,8 @@ export function createConversations({
   tools: Pick<Tools, "callTool" | "approve" | "addUtterance" | "loadSession">;
   openLive?: typeof openLiveSession;
   now?: () => number;
+  /** Verabschiedung: Frist bis zum Beginn der Ausgabe und Höchstdauer der Ausgabe. */
+  farewellLimits?: { startMs: number; maxMs: number };
   onEnd: (record: ConversationRecord) => void;
 }) {
   const open = new Set<Conversation>();
@@ -84,6 +87,10 @@ export function createConversations({
     let followUp = false;
     // Bis zur ersten Ausgabe bzw. Äußerung: die Begrüßung ist keine Antwort und wird nicht gemessen.
     let greeting = settings.getLive().deviceGreeting;
+    // Grund, mit dem die Sitzung nach der laufenden Verabschiedung endet.
+    let farewell: EndReason | null = null;
+    let farewellTimer: NodeJS.Timeout | undefined;
+    let userSpoke = false;
     let silentSince: number | null = null;
     let lastLoudInputAt: number | null = null;
     let idleTimer: NodeJS.Timeout | undefined;
@@ -105,8 +112,8 @@ export function createConversations({
     const pauseIdle = () => clearTimeout(idleTimer);
     const restartIdle = () => {
       pauseIdle();
-      if (speaking || delegating || reason) return;
-      idleTimer = setTimeout(() => void end("follow_up_expired"), settings.getLive().followUpS * 1000 + IDLE_GRACE_MS);
+      if (speaking || delegating || reason || farewell) return;
+      idleTimer = setTimeout(() => (userSpoke ? sayGoodbye("follow_up_expired") : void end("follow_up_expired")), settings.getLive().followUpS * 1000 + IDLE_GRACE_MS);
     };
     const prunePending = () => {
       const oldest = now() - PRE_START_BUFFER_MS;
@@ -119,8 +126,31 @@ export function createConversations({
       stopWord.cancel();
       clearTimeout(idleTimer);
       clearTimeout(limitTimer);
+      clearTimeout(farewellTimer);
       setPhase("idle");
       return (closing = live.close());
+    }
+
+    const endFarewell = () => {
+      if (speaking) link.send(interrupt("stopped", turnId()));
+      void end(farewell!);
+    };
+
+    /** Lässt GPT Live einen Abschiedssatz sprechen; die Sitzung endet nach dessen Ausgabe mit `r`. */
+    function sayGoodbye(r: EndReason) {
+      if (reason || farewell) return;
+      // Texte bis hierher gehören zu ihren Runden, der Abschied hängt sich an die letzte.
+      assistant.end();
+      user.end();
+      const ordered =
+        settings.getLive().deviceFarewell && !delegating && startedAt !== null && live.send({ type: "session.thinking.append", delegation_id: null, content: FAREWELL_PROMPT });
+      if (!ordered) return void end(r);
+      farewell = r;
+      stopWord.cancel();
+      pauseIdle();
+      // Reste einer unterbrochenen Antwort sind beim Abschied vorbei; er soll nicht mit verworfen werden.
+      discarding = false;
+      farewellTimer = setTimeout(endFarewell, speaking ? farewellLimits.maxMs : farewellLimits.startMs);
     }
 
     function bargeIn() {
@@ -156,7 +186,10 @@ export function createConversations({
       if (loud && !speaking) {
         speaking = true;
         followUp = false;
-        if (lastLoudInputAt !== null && !greeting) {
+        if (farewell) {
+          clearTimeout(farewellTimer);
+          farewellTimer = setTimeout(endFarewell, farewellLimits.maxMs);
+        } else if (lastLoudInputAt !== null && !greeting) {
           const ms = Math.max(0, t - lastLoudInputAt);
           // Die Runde dieser Äußerung gehört nur dazu, wenn sie nach dem letzten lauten Mikrofon-Paket entstand.
           if (roundAt >= lastLoudInputAt) rounds[rounds.length - 1].firstAudioMs ??= ms;
@@ -169,16 +202,18 @@ export function createConversations({
       link.sendAudio(pcm);
       if (answerOver) {
         speaking = false;
-        answerEnd();
+        if (farewell) void end(farewell);
+        else answerEnd();
       }
     }
 
-    const stopWord = createStopDetector(() => {
+    const stopWord = createStopDetector((kind) => {
+      if (kind === "polite") return sayGoodbye("stop");
       if (speaking) link.send(interrupt("stopped", turnId()));
       void end("stop");
     });
     const user = createTranscript(INPUT_TRANSCRIPT_DELTA, [OUTPUT_TRANSCRIPT_DELTA, DELEGATION_CREATED, SESSION_CLOSED], (text, final) => {
-      if (!final) return stopWord.text(text);
+      if (!final) return void (farewell || stopWord.text(text));
       tools.addUtterance(text);
       addRound(text);
     });
@@ -214,6 +249,10 @@ export function createConversations({
       user.handle(e);
       assistant.handle(e);
       delegation(e).catch((err) => console.warn("Delegation fehlgeschlagen:", err instanceof Error ? err.message : err));
+      if (farewell) {
+        if (e.type === OUTPUT_AUDIO_DELTA) output(Buffer.from(String(e.delta), "base64"));
+        return;
+      }
       if (e.type === SESSION_STARTED) {
         startedAt = now();
         prunePending();
@@ -226,6 +265,7 @@ export function createConversations({
       } else if (e.type === OUTPUT_AUDIO_DELTA) {
         output(Buffer.from(String(e.delta), "base64"));
       } else if (e.type === INPUT_TRANSCRIPT_DELTA) {
+        userSpoke = true;
         if (speaking) return bargeIn();
         greeting = false;
         if (followUp) setPhase("listening");
@@ -289,14 +329,14 @@ export function createConversations({
         restartIdle();
       },
       input(pcm16k) {
-        if (reason) return;
+        if (reason || farewell) return;
         if (rms(pcm16k) >= LOUD_RMS) lastLoudInputAt = now();
         const pcm = upsample(pcm16k);
         if (startedAt !== null) return live.appendAudio(pcm);
         pending.push({ at: now(), pcm });
         prunePending();
       },
-      bargeIn,
+      bargeIn: () => (farewell ? endFarewell() : bargeIn()),
       end,
     };
     open.add(self);

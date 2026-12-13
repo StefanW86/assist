@@ -125,3 +125,6 @@ const BERLIN_TIME = new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin"
 /** Auftrag an GPT Live, das Gespräch am Gerät selbst zu eröffnen; die Uhrzeit kennt das Modell sonst nicht. */
 export const greetingPrompt = (at: number) =>
   `Die Person hat dich gerade mit dem Aktivierungswort gerufen. Es ist ${BERLIN_TIME.format(at)} Uhr. Begrüße sie jetzt mit einem einzigen kurzen Satz auf Deutsch und höre dann zu.`;
+
+/** Auftrag an GPT Live vor dem Ende der Sitzung am Gerät. */
+export const FAREWELL_PROMPT = "Das Gespräch endet jetzt. Verabschiede dich mit einem einzigen kurzen Satz auf Deutsch und sage sonst nichts.";
