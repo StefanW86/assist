@@ -47,8 +47,8 @@ export function measureRoutes({
   r.post("/conversations", async (c) => {
     const parsed = body.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.body(null, 400);
-    const { startedAt, endedAt, ...rest } = parsed.data;
-    store.add({ ...rest, source: "browser", deviceName: null, startedAt, endedAt, wallSeconds: Math.max(0, (Date.parse(endedAt) - Date.parse(startedAt)) / 1000), overLimit: false });
+    const { startedAt, endedAt } = parsed.data;
+    store.add({ ...parsed.data, source: "browser", deviceName: null, wallSeconds: Math.max(0, (Date.parse(endedAt) - Date.parse(startedAt)) / 1000), overLimit: false });
     return c.body(null, 204);
   });
 
