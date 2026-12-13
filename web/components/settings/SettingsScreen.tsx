@@ -5,6 +5,7 @@ import { EmptySection } from "@/components/settings/EmptySection";
 import { LiveForm } from "@/components/settings/LiveForm";
 import { ServerForm } from "@/components/settings/ServerForm";
 import { PromptForm } from "@/components/settings/PromptForm";
+import { RadioFavorites } from "@/components/settings/RadioFavorites";
 import { ServerList } from "@/components/settings/ServerList";
 import { SECTION_LABELS, SettingsNav } from "@/components/settings/SettingsNav";
 import { SystemSection } from "@/components/settings/SystemSection";
@@ -98,7 +99,7 @@ export function SettingsScreen({ route, onUnauthorized }: { route: Extract<Route
     ),
     live: <LiveForm initial={data.live} onUnauthorized={onUnauthorized} />,
     geraete: <DeviceList initial={data.devices} endpoint={data.deviceEndpoint} onUnauthorized={onUnauthorized} />,
-    radio: <EmptySection title="Radio" text="Noch keine Favoriten" />,
+    radio: <RadioFavorites initial={data.radioFavorites} onUnauthorized={onUnauthorized} />,
     toene: <EmptySection title="Klingeltöne" text="Noch keine eigenen Töne" />,
     system: <SystemSection onUnauthorized={onUnauthorized} />,
   } satisfies Record<Section, ReactNode>;
