@@ -7,8 +7,10 @@ import { createConversations } from "./device/conversation.ts";
 import { startDeviceServer } from "./device/server.ts";
 import { loadConfig } from "./config.ts";
 import { createMcpClient } from "./mcp/client.ts";
+import { ConfirmationStore } from "./ha/guard.ts";
 import { createLiveClient } from "./live.ts";
 import { openSettingsStore } from "./settings/store.ts";
+import { createTools } from "./tools.ts";
 
 if (existsSync(".env")) process.loadEnvFile();
 
@@ -16,14 +18,18 @@ const config = loadConfig(process.env);
 const settings = openSettingsStore(join(config.dataDir, "assist.db"), config.settingsKey);
 // Listens on all interfaces (needed in the container); the LAN binding is done by Compose.
 // T07 stores the records; until then only the end reason is logged.
-const conversations = createConversations({ settings, config, onEnd: (r) => console.log(`Gespräch beendet: ${r.endReason}`) });
+const ha = createMcpClient(config.haMcpUrl, config.haToken);
+// Browser und Geräte teilen Werkzeuge und Bestätigungsspeicher (eine Instanz je App)
+const tools = createTools({ ha, config, settings, store: new ConfirmationStore(Date.now) });
+const conversations = createConversations({ settings, config, tools, onEnd: (r) => console.log(`Gespräch beendet: ${r.endReason}`) });
 const devices = config.devicePort ? await startDeviceServer({ port: config.devicePort, settings, onConnect: conversations.attach }) : null;
 if (devices) console.log(`Geräte-Port ${devices.port}`);
 const app = createApp({
   config,
   live: createLiveClient(config.openaiApiKey),
-  ha: createMcpClient(config.haMcpUrl, config.haToken),
+  ha,
   settings,
+  tools,
   onDeviceChanged: (id) => devices?.disconnect(id),
 });
 

@@ -4,18 +4,25 @@ import { authRoutes, requireAuth } from "./auth.ts";
 import type { Config } from "./config.ts";
 import type { McpClient } from "./mcp/client.ts";
 import { ConfirmationStore } from "./ha/guard.ts";
-import { buildSessionConfig, type LiveClient } from "./live.ts";
+import { type LiveClient, sessionFromSettings } from "./live.ts";
 import { callRoutes } from "./phone.ts";
 import { settingsRoutes } from "./settings/routes.ts";
 import type { SettingsStore } from "./settings/store.ts";
-import { createTools } from "./tools.ts";
+import { createTools, type Tools } from "./tools.ts";
 
-export type AppDeps = { config: Config; live: LiveClient; ha: Pick<McpClient, "callTool">; settings: SettingsStore; now?: () => number; onDeviceChanged?: (id: number) => void };
+export type AppDeps = {
+  config: Config;
+  live: LiveClient;
+  ha: Pick<McpClient, "callTool">;
+  settings: SettingsStore;
+  now?: () => number;
+  onDeviceChanged?: (id: number) => void;
+  tools?: Tools; // mit dem Geräte-Weg geteilt
+};
 
 export function createApp(deps: AppDeps): Hono {
   const now = deps.now ?? Date.now;
-  const store = new ConfirmationStore(now);
-  const tools = createTools({ ha: deps.ha, config: deps.config, settings: deps.settings, store });
+  const tools = deps.tools ?? createTools({ ha: deps.ha, config: deps.config, settings: deps.settings, store: new ConfirmationStore(now) });
   const app = new Hono();
   app.use("/api/*", bodyLimit({ maxSize: 64 * 1024, onError: (c) => c.body(null, 413) }));
   app.use("/api/*", requireAuth(deps.config, now, ["/api/login", "/api/me", "/api/logout"]));
@@ -23,11 +30,10 @@ export function createApp(deps: AppDeps): Hono {
   app.post("/api/session", async (c) => {
     const body = await c.req.json().catch(() => null);
     if (typeof body?.sdp !== "string" || !body.sdp) return c.json({ error: "invalid_sdp" }, 400);
-    const { servers, tools: sessionTools, unreachable } = await tools.loadSession();
-    const withTokens = servers.map((s) => ({ ...s, token: deps.settings.getServerSecret(s.id) }));
+    const loaded = await tools.loadSession();
     try {
-      const { id, sdp } = await deps.live.create(buildSessionConfig(deps.config, { model: deps.settings.getLive().model, promptAddition: deps.settings.getPrompt(), servers: withTokens, tools: sessionTools }), body.sdp);
-      return c.json({ sdp, id, unreachable });
+      const { id, sdp } = await deps.live.create(sessionFromSettings(deps.config, deps.settings, loaded), body.sdp);
+      return c.json({ sdp, id, unreachable: loaded.unreachable });
     } catch (e) {
       // only the status: upstream messages may echo (masked) key material
       console.error("live session create failed", (e as { status?: number })?.status ?? "");

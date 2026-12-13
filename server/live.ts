@@ -15,7 +15,7 @@
 //   (response.output_item.done), sendet response.item.create (function_call_output) und dann response.create.
 import OpenAI from "openai";
 import type { Config } from "./config.ts";
-import type { ServerView } from "./settings/store.ts";
+import type { ServerView, SettingsStore } from "./settings/store.ts";
 import { BACKEND_PROMPT, BACKEND_SERVICES_HINT, HA_TOOL_DEFS, type PromptServer, VOICE_PROMPT, VOICE_SERVICES_HINT, withAdditions } from "./prompt.ts";
 
 export interface LiveClient {
@@ -24,7 +24,7 @@ export interface LiveClient {
 
 // Direkt-Server spricht OpenAI selbst an (MCP-Tool in der Delegation), daher braucht es hier deren Token.
 export type SessionServer = PromptServer & Partial<Pick<ServerView, "id" | "url" | "mode" | "confirm">> & { token?: string | null };
-export type SessionExtras = { model: string; promptAddition: string; servers: SessionServer[]; tools?: object[] };
+export type SessionExtras = { model: string; promptAddition: string; servers: SessionServer[]; tools?: object[]; voiceHint?: string };
 
 const APPROVAL = { never: "never", always: "always", writes: { never: { read_only: true } } };
 
@@ -42,7 +42,7 @@ function mcpTool(s: SessionServer): object {
 export function buildSessionConfig(config: Config, extras: SessionExtras): object {
   return {
     model: extras.model,
-    instructions: withAdditions(VOICE_PROMPT, VOICE_SERVICES_HINT, extras),
+    instructions: withAdditions(extras.voiceHint ? `${VOICE_PROMPT}\n\n${extras.voiceHint}` : VOICE_PROMPT, VOICE_SERVICES_HINT, extras),
     delegation: {
       type: "responses",
       responses: {
@@ -53,6 +53,12 @@ export function buildSessionConfig(config: Config, extras: SessionExtras): objec
       },
     },
   };
+}
+
+/** Sitzung aus den Einstellungen und dem Ergebnis von `loadSession` (Browser und Gerät). */
+export function sessionFromSettings(config: Config, settings: SettingsStore, loaded: { servers: ServerView[]; tools: object[] }, voiceHint?: string): object {
+  const servers = loaded.servers.map((s) => ({ ...s, token: settings.getServerSecret(s.id) }));
+  return buildSessionConfig(config, { model: settings.getLive().model, promptAddition: settings.getPrompt(), servers, tools: loaded.tools, voiceHint });
 }
 
 export function createLiveClient(apiKey: string): LiveClient {

@@ -7,6 +7,7 @@ import type { McpClient } from "./mcp/client.ts";
 import { createMcpProxy } from "./mcp/proxy.ts";
 import type { SettingsStore } from "./settings/store.ts";
 
+export type Tools = ReturnType<typeof createTools>;
 export type ToolDeps = { ha: Pick<McpClient, "callTool">; config: Config; settings: SettingsStore; store: ConfirmationStore };
 
 /** Werkzeuge und Freigaben als Funktionen; `routes` sind dünne HTTP-Hüllen darum. Je App genau eine Instanz. */

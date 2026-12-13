@@ -1,8 +1,10 @@
 import type { Config } from "../config.ts";
-import { BACKEND_DONE, DELEGATION_CREATED, INPUT_TRANSCRIPT_DELTA, RESPONSE_EVENT } from "../delegation.ts";
-import { buildSessionConfig } from "../live.ts";
+import { createDelegationHandler, createTranscript, DELEGATION_CREATED, INPUT_TRANSCRIPT_DELTA, OUTPUT_TRANSCRIPT_DELTA, SESSION_CLOSED } from "../delegation.ts";
+import { sessionFromSettings } from "../live.ts";
 import { type LiveEnd, openLiveSession } from "../live-ws.ts";
+import { SPEAKER_HINT } from "../prompt.ts";
 import type { SettingsStore } from "../settings/store.ts";
+import type { Tools } from "../tools.ts";
 import { createUpsampler, rms } from "./audio.ts";
 import { error, interrupt, phase } from "./protocol.ts";
 import type { DeviceLink } from "./server.ts";
@@ -26,34 +28,41 @@ export type ConversationRecord = {
   setupMs: number | null;
   endReason: EndReason;
   overLimit: boolean;
-  rounds: unknown[];
+  rounds: Round[];
 };
+export type Round = { user: string; assistant: string; tools: { name: string; ms: number }[] };
 
-type LiveEvent = { type?: string; delta?: string; event?: { type?: string } };
+type LiveEvent = { type?: string; delta?: string };
 type Conversation = { readonly ending: boolean; wake(): void; input(pcm16k: Buffer): void; bargeIn(): void; end(reason: EndReason): Promise<void> };
-
-const deviceSession = (settings: SettingsStore, config: Config) => ({
-  ...buildSessionConfig(config, { model: settings.getLive().model, promptAddition: settings.getPrompt(), servers: [] }),
-  audio: { format: { type: "audio/pcm", rate: 24000 } },
-});
 
 /** One conversation per device = one GPT Live session, opened only on `wake`. */
 export function createConversations({
   settings,
   config,
+  tools,
   openLive = openLiveSession,
-  buildSession = () => deviceSession(settings, config),
   now = Date.now,
   onEnd,
 }: {
   settings: SettingsStore;
   config: Config;
+  tools: Pick<Tools, "callTool" | "approve" | "addUtterance" | "loadSession">;
   openLive?: typeof openLiveSession;
-  buildSession?: () => object;
   now?: () => number;
   onEnd: (record: ConversationRecord) => void;
 }) {
   const open = new Set<Conversation>();
+  // wake wartet nie auf MCP-Server: die Sitzung nimmt den zuletzt geladenen Stand, anfangs keinen
+  let loaded: Awaited<ReturnType<Tools["loadSession"]>> | undefined;
+  const reload = () =>
+    void tools.loadSession().then(
+      (r) => (loaded = r),
+      (e) => console.warn("MCP-Server laden fehlgeschlagen:", e instanceof Error ? e.message : e),
+    );
+  const buildSession = () => ({
+    ...sessionFromSettings(config, settings, loaded ?? { servers: [], tools: [] }, SPEAKER_HINT),
+    audio: { format: { type: "audio/pcm", rate: 24000 } },
+  });
   const watchdog = createWatchdog({ now, limitMs: () => settings.getLive().sessionMaxS * 1000 + WATCHDOG_GRACE_MS });
 
   function start(link: DeviceLink, turnId: () => number, done: (c: Conversation) => void): Conversation {
@@ -71,6 +80,8 @@ export function createConversations({
     let silentSince: number | null = null;
     let idleTimer: NodeJS.Timeout | undefined;
     let limitTimer: NodeJS.Timeout | undefined;
+    const rounds: Round[] = [];
+    const round = () => rounds.at(-1) ?? rounds[rounds.push({ user: "", assistant: "", tools: [] }) - 1];
 
     const setPhase = (name: string, extra?: Record<string, unknown>) => link.send(phase(name, turnId(), extra));
     const pauseIdle = () => clearTimeout(idleTimer);
@@ -135,9 +146,44 @@ export function createConversations({
       }
     }
 
+    const user = createTranscript(INPUT_TRANSCRIPT_DELTA, [OUTPUT_TRANSCRIPT_DELTA, DELEGATION_CREATED, SESSION_CLOSED], (text, final) => {
+      if (!final) return;
+      tools.addUtterance(text);
+      rounds.push({ user: text, assistant: "", tools: [] });
+    });
+    const assistant = createTranscript(OUTPUT_TRANSCRIPT_DELTA, [INPUT_TRANSCRIPT_DELTA, SESSION_CLOSED], (text, final) => {
+      if (!final) return;
+      const r = round();
+      r.assistant = r.assistant ? `${r.assistant} ${text}` : text;
+    });
+    // Ein "ja" muss im Bestätigungsspeicher sein, bevor confirm_action bzw. eine Freigabe geprüft wird.
+    const delegation = createDelegationHandler(
+      (msg) => !reason && live.send(msg),
+      async (name, args) => {
+        user.end();
+        const t0 = now();
+        const result = await tools.callTool(name, args as Record<string, unknown>);
+        round().tools.push({ name, ms: now() - t0 });
+        return result;
+      },
+      // Der Handler kennt offene Aufrufe und ausstehende response.create; ein response.completed allein beendet nichts.
+      (active) => {
+        delegating = active;
+        if (active) pauseIdle();
+        else restartIdle();
+      },
+      async (req) => {
+        user.end();
+        return tools.approve(req);
+      },
+    );
+
     function onEvent(raw: unknown) {
       if (reason) return;
       const e = raw as LiveEvent;
+      user.handle(e);
+      assistant.handle(e);
+      delegation(e).catch((err) => console.warn("Delegation fehlgeschlagen:", err instanceof Error ? err.message : err));
       if (e.type === SESSION_STARTED) {
         startedAt = now();
         prunePending();
@@ -155,14 +201,9 @@ export function createConversations({
         followUp = false;
         restartIdle();
       } else if (e.type === DELEGATION_CREATED) {
-        delegating = true;
-        pauseIdle();
         if (speaking) return;
         followUp = false;
         setPhase("thinking");
-      } else if (e.type === RESPONSE_EVENT && delegating && BACKEND_DONE.includes(String(e.event?.type))) {
-        delegating = false;
-        restartIdle();
       }
     }
 
@@ -177,6 +218,9 @@ export function createConversations({
         setPhase("idle");
       }
       done(self);
+      reload();
+      user.end();
+      assistant.end();
       const endedAt = now();
       onEnd({
         deviceName: link.device.name,
@@ -187,7 +231,7 @@ export function createConversations({
         setupMs: startedAt === null ? null : startedAt - wakeAt,
         endReason: reason,
         overLimit,
-        rounds: [],
+        rounds,
       });
     }
 
@@ -228,6 +272,7 @@ export function createConversations({
 
   return {
     attach(link: DeviceLink) {
+      reload();
       let turnId = 0;
       let conv: Conversation | null = null;
       link.on("message", (msg) => {
