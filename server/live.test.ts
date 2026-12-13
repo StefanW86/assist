@@ -145,6 +145,14 @@ describe("POST /api/session", () => {
     expect((await post(app, {}, await cookieFor(app))).status).toBe(400);
   });
 
+  it("liefert limits.idleS aus den Einstellungen und maxS 600", async () => {
+    const settings = openSettingsStore(":memory:", config.settingsKey);
+    settings.setLive({ ...settings.getLive(), browserIdleS: 45 });
+    const app = mk({ create: async () => ({ id: "x", sdp: "y" }) }, settings);
+    const res = await post(app, { sdp: "offer" }, await cookieFor(app));
+    expect((await res.json()).limits).toEqual({ idleS: 45, maxS: 600 });
+  });
+
   it("gibt die SDP-Antwort zurueck und reicht Offer und Session-Config durch", async () => {
     let seen: { session: any; sdp: string } | undefined;
     const app = mk({
@@ -155,7 +163,7 @@ describe("POST /api/session", () => {
     });
     const res = await post(app, { sdp: "offer" }, await cookieFor(app));
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ sdp: "answer", id: "live_123", unreachable: [] });
+    expect(await res.json()).toEqual({ sdp: "answer", id: "live_123", unreachable: [], limits: { idleS: 20, maxS: 600 } });
     expect(seen!.sdp).toBe("offer");
     expect(seen!.session.model).toBe("gpt-live-1.1");
   });
