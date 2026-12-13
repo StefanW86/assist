@@ -49,7 +49,7 @@ async function setup(cfg: Pick<Config, "deviceBind" | "devicePort">) {
     while (messages.length < 2) await new Promise<void>((r) => (waiting = r));
     return messages.splice(1, 1)[0];
   };
-  const fire = async (input: Omit<Input, "deviceId">) => {
+  const fire = async (input: Record<string, unknown>) => {
     const res = schedule.add({ ...input, deviceId: device.id } as Input);
     if (!("entry" in res)) throw new Error(JSON.stringify(res));
     clock.t = Date.parse(res.entry.dueAt!);

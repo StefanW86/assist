@@ -2,17 +2,20 @@ import { Hono } from "hono";
 import type { SettingsStore } from "./store.ts";
 import { testConnection } from "../mcp/test-connection.ts";
 import type { Config } from "../config.ts";
+import { deviceHost } from "../device/server.ts";
+import type { SoundStore } from "../sounds/store.ts";
 import { isMediaPlayer, MEDIA_PLAYER_ERROR, parseHttpUrl, URL_ERROR, validateFavorite, validateDeviceName, validateLive, validatePrompt, validateServer } from "./validate.ts";
 
-export function settingsRoutes(store: SettingsStore, config: Config, onDeviceChanged: (id: number) => void = () => {}): Hono {
+export function settingsRoutes(store: SettingsStore, config: Config, sounds: Pick<SoundStore, "list" | "tones">, onDeviceChanged: (id: number) => void = () => {}): Hono {
   const r = new Hono();
   const otherNames = (id?: number) => store.listServers().filter((s) => s.id !== id).map((s) => s.name);
 
   const otherDeviceNames = (id?: number) => store.listDevices().filter((d) => d.id !== id).map((d) => d.name);
-  const deviceEndpoint = config.deviceBind && config.devicePort ? `ws://${config.deviceBind}:${config.devicePort}/device/ws` : null;
+  const host = deviceHost(config);
+  const deviceEndpoint = host ? `ws://${host}/device/ws` : null;
 
   r.get("/settings", (c) =>
-    c.json({ prompt: store.getPrompt(), servers: store.listServers(), live: store.getLive(), devices: store.listDevices(), radioFavorites: store.listFavorites(), deviceEndpoint }),
+    c.json({ prompt: store.getPrompt(), servers: store.listServers(), live: store.getLive(), devices: store.listDevices(), radioFavorites: store.listFavorites(), deviceEndpoint, ringSounds: sounds.list(), ringTones: sounds.tones() }),
   );
 
   r.put("/settings/live", async (c) => {

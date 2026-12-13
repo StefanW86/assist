@@ -23,13 +23,13 @@ async function setup() {
       headers: { ...(body instanceof FormData || body === undefined ? {} : { "content-type": "application/json" }), ...(withCookie ? { cookie } : {}) },
       body: body instanceof FormData || body === undefined ? body : JSON.stringify(body),
     });
-  const form = (name: string | null, bytes?: Uint8Array, filename = "mein-gong.mp3") => {
+  const form = (name: string | null, bytes?: Uint8Array<ArrayBuffer>, filename = "mein-gong.mp3") => {
     const f = new FormData();
     if (name !== null) f.set("name", name);
     if (bytes) f.set("file", new File([bytes], filename));
     return f;
   };
-  const upload = (name: string | null, bytes?: Uint8Array, filename?: string) => req("POST", "/api/settings/ring-sounds", form(name, bytes, filename));
+  const upload = (name: string | null, bytes?: Uint8Array<ArrayBuffer>, filename?: string) => req("POST", "/api/settings/ring-sounds", form(name, bytes, filename));
   const settings = async () => (await (await req("GET", "/api/settings")).json()) as any;
   const files = () => {
     try {
