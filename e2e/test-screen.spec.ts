@@ -31,7 +31,8 @@ const conversation = (over: object = {}) => ({
   rounds: [],
   ...over,
 });
-const stats = { setupMs: null, firstAudioMs: null, today: { seconds: 0, usd: 0 }, days30: { seconds: 0, usd: 0 } };
+const noTiming = { mean: null, p95: null }; // so liefert der Server leere Kennzahlen
+const stats = { setupMs: noTiming, firstAudioMs: noTiming, today: { seconds: 0, usd: 0 }, days30: { seconds: 0, usd: 0 } };
 const mockTest = (page: Page, json: object, status = 200) => page.route("**/api/test", (r) => r.fulfill({ status, json }));
 
 test("Gespräch eines Geräts erscheint mit Runden und Kennzahlen", async ({ page }, info) => {
@@ -50,7 +51,8 @@ test("Gespräch eines Geräts erscheint mit Runden und Kennzahlen", async ({ pag
     await expect(page.getByText("Test", { exact: true })).toBeVisible();
     await expect(page.getByText("Antwort", { exact: true })).toBeVisible();
     await expect(page.getByTestId("stat-setup")).toHaveText(/\d+ ms/);
-    await expect(page.getByTestId("stat-first-audio")).toHaveText(/\d+ ms/);
+    await expect(page.getByText("Erster Ton –")).toBeVisible(); // die Runde hat keinen Messwert
+    await expect(page.getByTestId("stat-first-audio")).toHaveText("–"); // früher fälschlich „0 ms“
   } finally {
     await deleteDevice(page, device.id);
   }
@@ -111,9 +113,8 @@ test("Seite scrollt nicht seitlich", async ({ page }, info) => {
 });
 
 test("Ohne Messwerte zeigen die Kennzahlen „–“, nie 0 ms", async ({ page }) => {
-  const none = { mean: null, p95: null }; // so liefert der Server leere Kennzahlen
   const round = { user: "Hallo", assistant: "Hi", firstAudioMs: null, tools: [] };
-  await mockTest(page, { conversations: [conversation({ setupMs: null, rounds: [round] })], stats: { ...stats, setupMs: none, firstAudioMs: none }, devices: [] });
+  await mockTest(page, { conversations: [conversation({ setupMs: null, rounds: [round] })], stats: { ...stats, setupMs: noTiming, firstAudioMs: noTiming }, devices: [] });
   await openTestPage(page);
   await expect(page.getByTestId("stat-setup")).toHaveText("–");
   await expect(page.getByTestId("stat-first-audio")).toHaveText("–");

@@ -1,7 +1,7 @@
 import { SectionTitle } from "@/components/settings/SectionTitle";
 import { dollars, minutes, ms, type TestData, type Timing, type Usage } from "@/lib/test";
 
-const timing = (t: Timing) => (t ? `Ø ${ms(t.mean)} · 95 % ${ms(t.p95)}` : "–");
+const timing = (t: Timing) => (t.mean === null || t.p95 === null ? "–" : `Ø ${ms(t.mean)} · 95 % ${ms(t.p95)}`);
 const usage = (u: Usage) => `${minutes(u.seconds)} · ${dollars(u.usd)}`;
 
 function Row({ label, value, testId }: { label: string; value: string; testId?: string }) {

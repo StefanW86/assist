@@ -15,7 +15,7 @@ export type TestConversation = {
   usd: number;
   rounds: TestRound[];
 };
-export type Timing = { mean: number; p95: number } | null;
+export type Timing = { mean: number | null; p95: number | null };
 export type Usage = { seconds: number; usd: number };
 export type TestData = {
   conversations: TestConversation[];
