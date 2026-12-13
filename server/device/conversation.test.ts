@@ -467,8 +467,26 @@ describe("Werkzeuge auf dem Geräte-Weg", () => {
     dev.send("stop");
     await vi.waitFor(() => expect(env.records).toHaveLength(1));
     expect(env.records[0].rounds).toEqual([
-      { user: "Ist die Haustür zu?", assistant: "Ja, sie ist abgeschlossen.", tools: [{ name: "ha_get_state", ms: expect.any(Number) }] },
-      { user: "Danke", assistant: "Gern.", tools: [] },
+      { user: "Ist die Haustür zu?", assistant: "Ja, sie ist abgeschlossen.", firstAudioMs: null, tools: [{ name: "ha_get_state", ms: expect.any(Number) }] },
+      { user: "Danke", assistant: "Gern.", firstAudioMs: null, tools: [] },
     ]);
+  });
+
+  it("firstAudioMs: vom letzten lauten Mikrofon-Paket bis zum ersten lauten Ausgabe-Paket; leise Pakete zählen nicht", async () => {
+    const env = await setup();
+    const dev = await env.device();
+    const s = await wakeStarted(env, dev);
+    dev.ws.send(Buffer.from(new Int16Array(320).fill(5000).buffer));
+    await delay(200);
+    dev.ws.send(Buffer.from(new Int16Array(320).fill(100).buffer));
+    say(s, "Hallo");
+    await delay(150);
+    s.speak(300);
+    await vi.waitFor(() => expect(isFollowUp(dev.lastPhase())).toBe(true), { timeout: 3000 });
+    dev.send("stop");
+    await vi.waitFor(() => expect(env.records).toHaveLength(1));
+    const ms = env.records[0].rounds[0].firstAudioMs!;
+    expect(ms).toBeGreaterThanOrEqual(300);
+    expect(ms).toBeLessThan(1000);
   });
 });
