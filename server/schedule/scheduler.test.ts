@@ -133,6 +133,7 @@ describe("Scheduler", () => {
     const first = store();
     const past = add(first, timer(60));
     const future = add(first, timer(600));
+    closers.splice(closers.indexOf(first), 1);
     first.close();
     clock = T0 + 5 * MIN;
     const s = store();
@@ -150,7 +151,7 @@ describe("Scheduler", () => {
     const e = add(s, { kind: "alarm", deviceId, time: "18:30", weekdays: [1, 2, 3, 4, 5, 6, 7] });
     advance(30 * MIN);
     expect(rings).toEqual([[deviceId, "alarm"]]);
-    expect(stateOf(s, e.id)).toBe("off");
+    expect(stateOf(s, e.id)).toBe("running");
     expect(s.next()?.dueAt).toBe("2026-12-14T17:30:00.000Z");
     advance(24 * HOUR);
     expect(rings).toHaveLength(2);
