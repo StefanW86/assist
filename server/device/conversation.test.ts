@@ -1,9 +1,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import WebSocket from "ws";
-import { FAKE_LIVE_KEY, type FakeLive, type FakeSession, startFakeLive } from "../../e2e/fixtures/live-server.ts";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { FAKE_LIVE_KEY, type FakeLive, type FakeSession, type LiveEvent, startFakeLive } from "../../e2e/fixtures/live-server.ts";
+import { startMcpFixture } from "../../e2e/fixtures/mcp-server.ts";
 import type { Config } from "../config.ts";
+import { ConfirmationStore } from "../ha/guard.ts";
 import { openLiveSession } from "../live-ws.ts";
 import { openSettingsStore } from "../settings/store.ts";
+import { createTools } from "../tools.ts";
 import { createConversations, type ConversationRecord } from "./conversation.ts";
 import { startDeviceServer } from "./server.ts";
 
@@ -21,15 +26,29 @@ const delay = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 type Msg = { at: number; text?: Record<string, unknown>; audio?: Buffer };
 
-async function setup(opts: { sessionMaxS?: number; openLive?: typeof openLiveSession; now?: () => number } = {}) {
+async function setup(opts: { sessionMaxS?: number; openLive?: typeof openLiveSession; now?: () => number; haDelayMs?: number } = {}) {
   const fake: FakeLive = await startFakeLive();
   cleanup.push(() => fake.close());
   const settings = openSettingsStore(":memory:", KEY);
   cleanup.push(() => settings.close());
   settings.setLive({ model: "gpt-live-1", followUpS: FOLLOW_UP_S, sessionMaxS: opts.sessionMaxS ?? 60, browserIdleS: 20 });
-  const config = { openaiApiKey: FAKE_LIVE_KEY, liveWsUrl: fake.url, liveBackendModel: "m" } as Config;
+  const config = { openaiApiKey: FAKE_LIVE_KEY, liveWsUrl: fake.url, liveBackendModel: "m", haConfirmEntities: [], haEntityAllowlist: null } as unknown as Config;
   const records: ConversationRecord[] = [];
-  const conversations = createConversations({ settings, config, openLive: opts.openLive, now: opts.now, onEnd: (r) => records.push(r) });
+  // eigene, verstellbare Uhr der Bestätigungen: ein "ja" zählt erst ≥ 1,5 s nach der Rückfrage
+  const clock = { offset: 0 };
+  const haServices: unknown[] = [];
+  const ha = {
+    async callTool(name: string, args: Record<string, unknown>) {
+      if (opts.haDelayMs) await delay(opts.haDelayMs);
+      if (name === "ha_get_state") return { entity_id: args.entity_id, state: "locked", attributes: { friendly_name: "Haustür" } };
+      haServices.push(args);
+      return { success: true };
+    },
+  };
+  const real = createTools({ ha, config, settings, store: new ConfirmationStore(() => Date.now() + clock.offset) });
+  const loads: Promise<unknown>[] = [];
+  const tools = { ...real, loadSession: () => (loads.push(real.loadSession()), loads.at(-1) as ReturnType<typeof real.loadSession>) };
+  const conversations = createConversations({ settings, config, tools, openLive: opts.openLive, now: opts.now, onEnd: (r) => records.push(r) });
   cleanup.push(() => conversations.closeAll("shutdown"));
   const server = await startDeviceServer({ port: 0, settings, onConnect: conversations.attach });
   cleanup.push(() => server.close());
@@ -49,7 +68,7 @@ async function setup(opts: { sessionMaxS?: number; openLive?: typeof openLiveSes
     return { ws, msgs, send, texts, phases, lastPhase };
   }
 
-  return { fake, settings, records, conversations, device };
+  return { fake, settings, records, conversations, device, clock, haServices, loads };
 }
 
 type Device = Awaited<ReturnType<Awaited<ReturnType<typeof setup>>["device"]>>;
@@ -287,5 +306,167 @@ describe("createConversations", () => {
     await vi.waitFor(() => expect(dev.lastPhase()).toEqual({ type: "phase", phase: "listening", turn_id: 2 }));
     await delay(200);
     expect(env.fake.sessions).toHaveLength(1);
+  });
+});
+
+const startSession = (s: FakeSession) => s.received[0].session as { instructions: string; audio: unknown; delegation: { responses: { tools: { name?: string; type: string }[] } } };
+const toolNames = (s: FakeSession) => startSession(s).delegation.responses.tools.map((t) => t.name ?? t.type);
+
+/** Sendet ein Delegations-Item und liefert die Antwort des Servers samt Anzahl response.create. */
+async function delegate(s: FakeSession, item: Record<string, unknown>) {
+  const n = s.received.length;
+  s.emit({ type: "response.event", event: { type: "response.output_item.done", item } });
+  await vi.waitFor(() => expect(s.received.slice(n).some((e) => e.type === "response.create")).toBe(true), { timeout: 5000 });
+  await delay(100);
+  const after = s.received.slice(n);
+  const reply = after.find((e) => e.type === "response.item.create")!.item as Record<string, unknown>;
+  return { reply, output: reply.output ? JSON.parse(String(reply.output)) : undefined, creates: after.filter((e) => e.type === "response.create").length };
+}
+
+let callId = 0;
+const fn = (name: string, args: unknown) => ({ type: "function_call", name, call_id: `c${++callId}`, arguments: typeof args === "string" ? args : JSON.stringify(args) });
+const say = (s: FakeSession, text: string) => s.emit({ type: "session.input_transcript.delta", delta: text } as LiveEvent);
+
+describe("Werkzeuge auf dem Geräte-Weg", () => {
+  async function withMcp(confirm: "never" | "always") {
+    const mcp = await startMcpFixture(0);
+    cleanup.push(() => mcp.close());
+    const env = await setup();
+    const srv = env.settings.createServer({ name: "Liste", url: mcp.url, description: "Einkaufsliste", confirm, enabled: true, mode: "proxy", token: "e2e-token" });
+    const dev = await env.device();
+    await vi.waitFor(() => expect(env.loads.length).toBeGreaterThan(0));
+    await env.loads.at(-1);
+    const s = await wakeStarted(env, dev);
+    return { env, dev, s, mcp, srv };
+  }
+
+  it("session.start: Küchen-Zusatz, 24 kHz, HA-Werkzeuge und Werkzeuge des Proxy-Servers", async () => {
+    const { s, srv } = await withMcp("never");
+    const session = startSession(s);
+    expect(session.instructions).toContain("Du läufst auf einem Lautsprecher in der Küche. Antworte in einem kurzen Satz.");
+    expect(session.audio).toEqual({ format: { type: "audio/pcm", rate: 24000 } });
+    expect(toolNames(s)).toEqual(expect.arrayContaining(["ha_search", "ha_get_state", "ha_call_service", "confirm_action", `m${srv.id}_artikel_hinzufuegen`]));
+  });
+
+  it("Proxy-Schreibwerkzeug mit Bestätigung nie → ausgeführt, function_call_output done, genau ein response.create", async () => {
+    const { s, srv, mcp } = await withMcp("never");
+    const { reply, output, creates } = await delegate(s, fn(`m${srv.id}_artikel_hinzufuegen`, { name: "Milch" }));
+    expect(reply.type).toBe("function_call_output");
+    expect(output.status).toBe("done");
+    expect(creates).toBe(1);
+    expect(mcp.calls).toEqual(["artikel_hinzufuegen"]);
+  });
+
+  for (const [answerText, executed] of [["ja", true], ["nein", false]] as const) {
+    it(`Proxy-Werkzeug mit Bestätigung immer → confirmation_required; nach „${answerText}“ ${executed ? "" : "nicht "}ausgeführt`, async () => {
+      const { env, s, srv, mcp } = await withMcp("always");
+      const first = await delegate(s, fn(`m${srv.id}_artikel_hinzufuegen`, { name: "Milch" }));
+      expect(first.output.status).toBe("confirmation_required");
+      expect(mcp.calls).toEqual([]);
+      env.clock.offset += 1600;
+      say(s, answerText);
+      const second = await delegate(s, fn("confirm_action", { action_id: first.output.action_id }));
+      expect(mcp.calls).toEqual(executed ? ["artikel_hinzufuegen"] : []);
+      expect(second.output).toEqual(executed ? { status: "done" } : { error: "not_confirmed" });
+    });
+  }
+
+  it("ha_call_service für ein Schloss → confirmation_required ohne HA-Aufruf; ein Ja vor der Rückfrage zählt nicht", async () => {
+    const env = await setup();
+    const dev = await env.device();
+    const s = await wakeStarted(env, dev);
+    say(s, "ja");
+    const first = await delegate(s, fn("ha_call_service", { domain: "lock", service: "unlock", entity_id: "lock.haustuer" }));
+    expect(first.output.status).toBe("confirmation_required");
+    env.clock.offset += 1600;
+    const second = await delegate(s, fn("confirm_action", { action_id: first.output.action_id }));
+    expect(second.output).toEqual({ error: "not_confirmed" });
+    expect(env.haServices).toEqual([]);
+  });
+
+  it("mcp_approval_request eines Direkt-Servers → abgelehnt mit confirmation_required; nach Ja und erneuter Anfrage freigegeben", async () => {
+    const env = await setup();
+    const srv = env.settings.createServer({ name: "Pantry", url: "https://pantry.example/mcp", description: "Vorrat", confirm: "always", enabled: true, mode: "direct" });
+    const dev = await env.device();
+    const s = await wakeStarted(env, dev);
+    const req = { type: "mcp_approval_request", server_label: `m${srv.id}`, name: "artikel_hinzufuegen", arguments: '{"name":"Milch"}' };
+    const first = await delegate(s, { ...req, id: "apr1" });
+    expect(first.reply).toMatchObject({ type: "mcp_approval_response", approval_request_id: "apr1", approve: false });
+    expect(String(first.reply.reason)).toMatch(/^confirmation_required/);
+    env.clock.offset += 1600;
+    say(s, "ja");
+    const second = await delegate(s, { ...req, id: "apr2" });
+    expect(second.reply).toMatchObject({ type: "mcp_approval_response", approval_request_id: "apr2", approve: true });
+  });
+
+  it("unbekanntes Werkzeug bzw. kaputte Argumente → unknown_tool bzw. invalid_arguments, Sitzung läuft weiter", async () => {
+    const env = await setup();
+    const dev = await env.device();
+    const s = await wakeStarted(env, dev);
+    expect((await delegate(s, fn("gibts_nicht", {}))).output).toEqual({ error: "unknown_tool" });
+    expect((await delegate(s, fn("ha_get_state", "{kaputt"))).output).toEqual({ error: "invalid_arguments" });
+    expect(env.records).toHaveLength(0);
+    expect(env.conversations.openCount()).toBe(1);
+  });
+
+  it("langsames Werkzeug nach response.completed: Sitzung endet nicht während des Aufrufs", async () => {
+    const env = await setup({ haDelayMs: IDLE_MS + 500 });
+    const dev = await env.device();
+    const s = await wakeStarted(env, dev);
+    s.emit({ type: "session.delegation.created" });
+    const pending = delegate(s, fn("ha_get_state", { entity_id: "lock.haustuer" }));
+    s.emit({ type: "response.event", event: { type: "response.completed" } });
+    const { output } = await pending;
+    expect(output.state).toBe("locked");
+    expect(env.records).toHaveLength(0);
+  });
+
+  it("MCP-Server antwortet beim Laden nicht → wake führt sofort zu session.start, ohne dessen Werkzeuge", async () => {
+    const hanging = createServer(() => {});
+    await new Promise<void>((r) => hanging.listen(0, "127.0.0.1", r));
+    cleanup.push(() => new Promise((r) => (hanging.close(r), hanging.closeAllConnections())));
+    const env = await setup();
+    const srv = env.settings.createServer({ name: "Hängt", url: `http://127.0.0.1:${(hanging.address() as AddressInfo).port}/mcp`, description: "x", confirm: "never", enabled: true, mode: "proxy" });
+    const dev = await env.device();
+    const t0 = Date.now();
+    dev.send("wake");
+    await vi.waitFor(() => expect(env.fake.sessions[0]?.received[0]?.type).toBe("session.start"), { timeout: 1000, interval: 10 });
+    expect(Date.now() - t0).toBeLessThan(200);
+    expect(toolNames(env.fake.sessions[0]).some((n) => n.startsWith(`m${srv.id}_`))).toBe(false);
+  });
+
+  it("nach Gesprächsende lädt der Server neu; ein inzwischen deaktivierter Server fehlt im nächsten session.start", async () => {
+    const { env, dev, s, srv, mcp } = await withMcp("never");
+    expect(toolNames(s)).toContain(`m${srv.id}_liste_lesen`);
+    env.settings.updateServer(srv.id, { name: "Liste", url: mcp.url, description: "Einkaufsliste", confirm: "never", enabled: false, mode: "proxy" });
+    const loadsBefore = env.loads.length;
+    dev.send("stop");
+    await vi.waitFor(() => expect(env.records).toHaveLength(1));
+    await vi.waitFor(() => expect(env.loads.length).toBe(loadsBefore + 1));
+    await env.loads.at(-1);
+    const s2 = await wakeStarted(env, dev);
+    expect(toolNames(s2).some((n) => n.startsWith(`m${srv.id}_`))).toBe(false);
+    expect(startSession(s2).instructions).not.toContain("Einkaufsliste");
+  });
+
+  it("Gesprächsende übergibt je Runde Nutzer- und Assistenten-Text und je Werkzeugaufruf Name und Dauer", async () => {
+    const env = await setup();
+    const dev = await env.device();
+    const s = await wakeStarted(env, dev);
+    say(s, "Ist die Haustür ");
+    say(s, "zu?");
+    s.emit({ type: "session.delegation.created" });
+    await delegate(s, fn("ha_get_state", { entity_id: "lock.haustuer" }));
+    s.emit({ type: "session.output_transcript.delta", delta: "Ja, sie ist " });
+    s.emit({ type: "session.output_transcript.delta", delta: "abgeschlossen." });
+    say(s, "Danke");
+    s.emit({ type: "session.output_transcript.delta", delta: "Gern." });
+    await delay(100);
+    dev.send("stop");
+    await vi.waitFor(() => expect(env.records).toHaveLength(1));
+    expect(env.records[0].rounds).toEqual([
+      { user: "Ist die Haustür zu?", assistant: "Ja, sie ist abgeschlossen.", tools: [{ name: "ha_get_state", ms: expect.any(Number) }] },
+      { user: "Danke", assistant: "Gern.", tools: [] },
+    ]);
   });
 });

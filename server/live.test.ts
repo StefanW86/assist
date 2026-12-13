@@ -77,6 +77,14 @@ describe("buildSessionConfig mit Zusatz und Diensten", () => {
   });
 });
 
+describe("buildSessionConfig mit Sprach-Zusatz", () => {
+  it("hängt den Zusatz nur an den Sprach-Prompt, vor Diensten und Hinweisen", () => {
+    const s = buildSessionConfig(config, { model: "gpt-live-1", promptAddition: "Hallo", servers: [], voiceHint: "Kurz antworten." }) as any;
+    expect(s.instructions).toBe(`${VOICE_PROMPT}\n\nKurz antworten.\n\n# Hinweise des Nutzers\nHallo`);
+    expect(s.delegation.responses.instructions).not.toContain("Kurz antworten.");
+  });
+});
+
 describe("buildSessionConfig mit Direkt-Servern", () => {
   const direct = { id: 5, name: "Pantry", url: "https://pantry.example/mcp", description: "Vorrat", mode: "direct", confirm: "writes", token: "t" } as const;
   const mcpTools = (servers: object[]) =>
