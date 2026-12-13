@@ -26,6 +26,8 @@ npm run dev:web        # Vite-Dev-Server
 | `SETTINGS_KEY` | 64 Hex-Zeichen (`openssl rand -hex 32`), verschlüsselt die MCP-Tokens in den Einstellungen; Pflicht. Geht der Schlüssel verloren, müssen die Tokens neu eingetragen werden |
 | `DATA_DIR` | Verzeichnis der Datenbank `assist.db` (Default `./data`; im Container das Volume `assist-data` unter `/app/data`) |
 | `PORT` | Port des Servers (Default `8080`) |
+| `DEVICE_PORT` | Port des Geräte-Endpunkts `/device/ws` (z. B. `8091`); Pflicht für `docker compose`, im Container und auf dem Host gleich |
+| `DEVICE_BIND` | LAN-IP des Hosts, an die `DEVICE_PORT` gebunden wird (z. B. `192.168.178.222`); Pflicht für `docker compose` |
 
 ## ha-mcp
 
@@ -36,6 +38,17 @@ npm run dev:web        # Vite-Dev-Server
 In der App (Einstellungen) lassen sich der Systemprompt und eigene MCP-Server pflegen. Sie liegen in `assist.db` im Volume `assist-data` und überleben `docker compose up --build -d`.
 
 Beispiel MyPantry: URL `https://<mypantry>/api/mcp`, Token ist der API-Key aus MyPantry → Profil.
+
+## Sprachgerät (ESPHome)
+
+Der Geräte-Port (`DEVICE_BIND:DEVICE_PORT`) ist nur im LAN veröffentlicht und liefert nur `/device/ws`; alles andere antwortet 404. Port 8080 bleibt unveröffentlicht. `ws://` ohne TLS ist im vertrauten LAN akzeptiert, das Token steht in der URL.
+
+1. In der App unter Einstellungen → Geräte ein Gerät anlegen; die angezeigte Adresse (`ws://<LAN-IP>:<DEVICE_PORT>/device/ws?...`) kommt in die `secrets.yaml` des ESPHome-Geräts. Die IP verwenden, keinen Hostname.
+2. Kosten: 0,05 $ je Sitzungsminute. Eine Sitzung läuft nur zwischen Aktivierungswort und Ende des Nachfrage-Fensters.
+3. Die Testseite zeigt Aufbau, ersten Ton, Sekunden und Kosten je Sitzung.
+4. MyPantry für das Gerät auf Bestätigung „nie“ stellen, sonst fragt das Gerät bei jedem Schreibzugriff nach.
+
+Gemessene Abweichung: Der Sitzungsaufbau dauert 0,85–1,6 s statt des Ziels < 500 ms (Ursache: Aufbau bei OpenAI).
 
 ## Bestätigungsregeln
 
@@ -70,7 +83,7 @@ docker image inspect $(docker compose images -q assist)   # keine Secrets in Env
 2. Im Tunnel einen *Public Hostname* anlegen, z. B. `assist.example.com`, Service `HTTP` → `assist:8080` (Name des Compose-Services, nicht `localhost`).
 3. `docker compose up -d` – im Dashboard muss der Tunnel auf *Healthy* stehen.
 
-**Sicherheit:** Der App-Container veröffentlicht keinen Port; erreichbar ist er nur über `cloudflared` im Compose-Netz. Das ist Absicht: Der Login-Schutz (5 Fehlversuche → 15 Min Sperre) vertraut dem Header `CF-Connecting-IP`; direkt erreichbar könnte er gefälscht werden. Prüfen auf dem Server geht nur aus dem Container heraus (siehe Docker-Befehle oben).
+**Sicherheit:** Der App-Container veröffentlicht Port 8080 nicht (nur den Geräte-Port, siehe Sprachgerät); erreichbar ist er nur über `cloudflared` im Compose-Netz. Das ist Absicht: Der Login-Schutz (5 Fehlversuche → 15 Min Sperre) vertraut dem Header `CF-Connecting-IP`; direkt erreichbar könnte er gefälscht werden. Prüfen auf dem Server geht nur aus dem Container heraus (siehe Docker-Befehle oben).
 
 ## Test am Handy
 

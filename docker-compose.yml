@@ -5,7 +5,10 @@ services:
     env_file: .env
     volumes:
       - assist-data:/app/data
-    # No published ports: reachable only via the tunnel (login trusts CF-Connecting-IP).
+    # Port 8080 stays unpublished: reachable only via the tunnel (login trusts CF-Connecting-IP).
+    # Only the device port is published, bound to the LAN IP.
+    ports:
+      - "${DEVICE_BIND:?DEVICE_BIND fehlt in .env}:${DEVICE_PORT:?DEVICE_PORT fehlt in .env}:${DEVICE_PORT}"
     restart: unless-stopped
 
   cloudflared:
