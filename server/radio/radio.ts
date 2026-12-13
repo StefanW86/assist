@@ -2,7 +2,7 @@ import type { McpClient } from "../mcp/client.ts";
 import type { SettingsStore } from "../settings/store.ts";
 import { findStation, type Fetch } from "./stations.ts";
 
-export type RadioError = "unknown_device" | "no_media_player" | "station_not_found" | "search_failed" | "ha_failed";
+export type RadioError = "unknown_device" | "no_media_player" | "station_not_found" | "search_failed" | "ha_failed" | "invalid_volume";
 export type RadioStatus = { state: "playing" | "idle" | "unavailable"; station: string | null; volumePct: number | null };
 export type RadioResult = RadioStatus | { error: RadioError };
 
@@ -58,7 +58,7 @@ export function createRadio({ ha, settings, fetch: fetchFn }: Deps) {
       withPlayer(deviceId, async (entity) => ((await call(entity, "media_stop")) ? statusOf(deviceId, entity) : { error: "ha_failed" })),
     setVolume: (deviceId: number, pct: number) =>
       withPlayer(deviceId, async (entity) => {
-        if (!Number.isFinite(pct) || pct < 0 || pct > 100) return { error: "ha_failed" };
+        if (!Number.isFinite(pct) || pct < 0 || pct > 100) return { error: "invalid_volume" };
         return (await call(entity, "volume_set", { volume_level: pct / 100 })) ? statusOf(deviceId, entity) : { error: "ha_failed" };
       }),
     status: (deviceId: number) => withPlayer(deviceId, (entity) => statusOf(deviceId, entity)),

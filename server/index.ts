@@ -39,6 +39,8 @@ const app = createApp({
   ha,
   settings,
   tools,
+  schedule,
+  radio,
   measure,
   devices: devices ?? undefined,
   conversations,

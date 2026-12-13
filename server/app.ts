@@ -12,6 +12,8 @@ import { callRoutes } from "./phone.ts";
 import { settingsRoutes } from "./settings/routes.ts";
 import type { SettingsStore } from "./settings/store.ts";
 import { createRadio, type Radio } from "./radio/radio.ts";
+import { radioRoutes } from "./radio/routes.ts";
+import { scheduleRoutes } from "./schedule/routes.ts";
 import { openScheduleStore, type ScheduleStore } from "./schedule/store.ts";
 import { createTools, type Tools } from "./tools.ts";
 
@@ -40,17 +42,10 @@ const conversationLimit = limit(CONVERSATION_BODY_LIMIT);
 
 export function createApp(deps: AppDeps): Hono {
   const now = deps.now ?? Date.now;
-  const tools =
-    deps.tools ??
-    createTools({
-      ha: deps.ha,
-      config: deps.config,
-      settings: deps.settings,
-      store: new ConfirmationStore(now),
-      schedule: deps.schedule ?? openScheduleStore(":memory:", now),
-      radio: deps.radio ?? createRadio({ ha: deps.ha, settings: deps.settings }),
-      now,
-    });
+  const schedule = deps.schedule ?? openScheduleStore(":memory:", now);
+  const radio = deps.radio ?? createRadio({ ha: deps.ha, settings: deps.settings });
+  const devices = deps.devices ?? { status: () => [] };
+  const tools = deps.tools ?? createTools({ ha: deps.ha, config: deps.config, settings: deps.settings, store: new ConfirmationStore(now), schedule, radio, now });
   const app = new Hono();
   app.use("/api/*", (c, next) => (c.req.path === "/api/conversations" ? conversationLimit : defaultLimit)(c, next));
   app.use("/api/*", requireAuth(deps.config, now, ["/api/login", "/api/me", "/api/logout"]));
@@ -71,8 +66,9 @@ export function createApp(deps: AppDeps): Hono {
   app.route("/", callRoutes(deps.config, deps.settings));
   app.route("/api", tools.routes);
   app.route("/api", settingsRoutes(deps.settings, deps.config, deps.onDeviceChanged));
+  app.route("/api", scheduleRoutes({ schedule, settings: deps.settings, devices, now }));
+  app.route("/api", radioRoutes({ radio, settings: deps.settings, devices }));
   if (deps.measure) {
-    const devices = deps.devices ?? { status: () => [] };
     app.route("/api", measureRoutes({ store: deps.measure, settings: deps.settings, devices, conversations: deps.conversations ?? { deviceState: () => ({ lastWakeAt: null, sessionOpen: false }) }, now }));
   }
   return app;
