@@ -233,6 +233,7 @@ export function createConversations({
 
     function finished(liveEnd: LiveEnd) {
       clearTimeout(idleTimer);
+      stopWord.cancel();
       clearTimeout(limitTimer);
       watchdog.delete(watched);
       open.delete(self);
