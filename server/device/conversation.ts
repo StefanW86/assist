@@ -64,7 +64,7 @@ export function createConversations({
     );
   };
   const buildSession = () => ({
-    ...sessionFromSettings(config, settings, loaded ?? { servers: [], tools: [] }, SPEAKER_HINT),
+    ...sessionFromSettings(settings, loaded ?? { servers: [], tools: [] }, SPEAKER_HINT),
     audio: { format: { type: "audio/pcm", rate: 24000 } },
   });
   const watchdog = createWatchdog({ now, limitMs: () => settings.getLive().sessionMaxS * 1000 + WATCHDOG_GRACE_MS });

@@ -14,7 +14,15 @@ export type ServerView = {
 export const SAVE_FAILED = "Speichern fehlgeschlagen – bitte erneut versuchen";
 export const PROMPT_MAX = 4000;
 
-export type LiveSettings = { model: "gpt-live-1.1" | "gpt-live-1"; followUpS: number; sessionMaxS: number; browserIdleS: number };
+export type LiveSettings = {
+  model: "gpt-live-1.1" | "gpt-live-1";
+  backendModel: "gpt-6-luna" | "gpt-6-sol";
+  followUpS: number;
+  sessionMaxS: number;
+  browserIdleS: number;
+  deviceGreeting: boolean;
+  deviceFarewell: boolean;
+};
 export type DeviceView = { id: number; name: string; enabled: boolean; createdAt: string };
 export type SettingsData = { prompt: string; servers: ServerView[]; live: LiveSettings; devices: DeviceView[]; deviceEndpoint: string | null };
 

@@ -16,8 +16,19 @@ export type ServerData = {
   enabled: boolean;
 };
 export const LIVE_MODELS = ["gpt-live-1", "gpt-live-1.1"] as const;
-export type LiveSettings = { model: (typeof LIVE_MODELS)[number]; followUpS: number; sessionMaxS: number; browserIdleS: number };
-export const LIVE_DEFAULTS: LiveSettings = { model: "gpt-live-1.1", followUpS: 6, sessionMaxS: 120, browserIdleS: 20 };
+export const BACKEND_MODELS = ["gpt-6-luna", "gpt-6-sol"] as const;
+export type BackendModel = (typeof BACKEND_MODELS)[number];
+export type LiveSettings = {
+  model: (typeof LIVE_MODELS)[number];
+  backendModel: BackendModel;
+  followUpS: number;
+  sessionMaxS: number;
+  browserIdleS: number;
+  deviceGreeting: boolean;
+  deviceFarewell: boolean;
+};
+export const LIVE_DEFAULTS: LiveSettings = { model: "gpt-live-1.1", backendModel: "gpt-6-luna", followUpS: 6, sessionMaxS: 120, browserIdleS: 20, deviceGreeting: false, deviceFarewell: false };
+export const isBackendModel = (v: unknown): v is BackendModel => includes(BACKEND_MODELS, v);
 const LIVE_LIMITS = { followUpS: [2, 30], sessionMaxS: [30, 600], browserIdleS: [5, 300] } as const;
 export type FieldErrors = Record<string, string>;
 
@@ -47,7 +58,9 @@ function isPublicHost(hostname: string): boolean {
   return version === 0 || !PRIVATE.check(host, version === 6 ? "ipv6" : "ipv4");
 }
 
-const includes = <T extends string>(list: readonly T[], v: unknown): v is T => list.includes(v as T);
+function includes<T extends string>(list: readonly T[], v: unknown): v is T {
+  return list.includes(v as T);
+}
 
 export function validateServer(
   input: unknown,
@@ -97,6 +110,8 @@ export function validateLive(input: unknown): { ok: true; value: LiveSettings } 
   const b = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
   const errors: FieldErrors = {};
   if (!includes(LIVE_MODELS, b.model)) errors.model = INVALID;
+  if (!isBackendModel(b.backendModel)) errors.backendModel = INVALID;
+  for (const field of ["deviceGreeting", "deviceFarewell"]) if (typeof b[field] !== "boolean") errors[field] = INVALID;
   for (const [field, [min, max]] of Object.entries(LIVE_LIMITS)) {
     const v = b[field];
     if (typeof v !== "number" || !Number.isInteger(v) || v < min || v > max) errors[field] = `Ganze Zahl von ${min} bis ${max}.`;

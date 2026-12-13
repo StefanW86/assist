@@ -31,7 +31,7 @@ test("Modell wählen und speichern", async ({ page }) => {
   const old = await getLive(page);
   try {
     await page.getByRole("button", { name: "Einstellungen" }).click();
-    await page.getByLabel("Modell").click();
+    await page.getByLabel("Modell", { exact: true }).click();
     await page.getByRole("option", { name: "gpt-live-1 (abgekündigt)" }).click();
     await section(page).getByRole("button", { name: "Speichern" }).click();
     await expect.poll(async () => (await getLive(page)).model).toBe("gpt-live-1");

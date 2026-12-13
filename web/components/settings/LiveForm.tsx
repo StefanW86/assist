@@ -3,13 +3,25 @@ import { Field } from "@/components/settings/Field";
 import { SectionTitle } from "@/components/settings/SectionTitle";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import { UnauthorizedError, ValidationError } from "@/lib/api";
 import { type LiveSettings, SAVE_FAILED, saveLive } from "@/lib/settings";
 
 const MODELS = [
   { value: "gpt-live-1.1", label: "gpt-live-1.1" },
   { value: "gpt-live-1", label: "gpt-live-1 (abgekündigt)" },
+] as const;
+
+const BACKEND_MODELS = [
+  { value: "gpt-6-luna", label: "gpt-6-luna" },
+  { value: "gpt-6-sol", label: "gpt-6-sol (für komplexere Aufgaben)" },
+] as const;
+
+const SWITCHES = [
+  { key: "deviceGreeting", label: "Begrüßung am Gerät", hint: "Der Assistent begrüßt nach dem Aktivierungswort mit einem kurzen Satz. Kostet je Gespräch einige Sekunden Live-Zeit." },
+  { key: "deviceFarewell", label: "Verabschiedung am Gerät", hint: "Der Assistent verabschiedet sich nach „Danke“ oder Schweigen, bevor die Sitzung endet. Kostet je Gespräch einige Sekunden Live-Zeit." },
 ] as const;
 
 const NUMBERS = [
@@ -21,12 +33,14 @@ const NUMBERS = [
 export function LiveForm({ initial, onUnauthorized }: { initial: LiveSettings; onUnauthorized: () => void }) {
   const [saved, setSaved] = useState(initial);
   const [model, setModel] = useState(initial.model);
+  const [backendModel, setBackendModel] = useState(initial.backendModel);
+  const [switches, setSwitches] = useState({ deviceGreeting: initial.deviceGreeting, deviceFarewell: initial.deviceFarewell });
   const [numbers, setNumbers] = useState(() => Object.fromEntries(NUMBERS.map(({ key }) => [key, String(initial[key])])));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  const current: LiveSettings = { model, followUpS: Number(numbers.followUpS), sessionMaxS: Number(numbers.sessionMaxS), browserIdleS: Number(numbers.browserIdleS) };
+  const current: LiveSettings = { model, backendModel, ...switches, followUpS: Number(numbers.followUpS), sessionMaxS: Number(numbers.sessionMaxS), browserIdleS: Number(numbers.browserIdleS) };
   const dirty = JSON.stringify(current) !== JSON.stringify(saved);
 
   async function save() {
@@ -62,6 +76,20 @@ export function LiveForm({ initial, onUnauthorized }: { initial: LiveSettings; o
           </SelectContent>
         </Select>
       </Field>
+      <Field id="live-backend-model" label="Backend-Modell" error={errors.backendModel} hint="Beantwortet Fragen und führt Werkzeuge aus; gilt ab dem nächsten Gespräch.">
+        <Select value={backendModel} onValueChange={(v) => setBackendModel(v as LiveSettings["backendModel"])}>
+          <SelectTrigger id="live-backend-model" className="w-full data-[size=default]:h-11">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {BACKEND_MODELS.map((m) => (
+              <SelectItem key={m.value} value={m.value} className="min-h-11">
+                {m.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </Field>
       {NUMBERS.map(({ key, label, hint }) => (
         <Field key={key} id={key} label={label} error={errors[key]} hint={hint}>
           <Input
@@ -74,6 +102,16 @@ export function LiveForm({ initial, onUnauthorized }: { initial: LiveSettings; o
             onChange={(e) => setNumbers((n) => ({ ...n, [key]: e.target.value }))}
           />
         </Field>
+      ))}
+      {SWITCHES.map(({ key, label, hint }) => (
+        <div key={key} className="space-y-1">
+          <div className="flex items-center justify-between gap-4">
+            <Label htmlFor={key}>{label}</Label>
+            <Switch id={key} checked={switches[key]} onCheckedChange={(on) => setSwitches((s) => ({ ...s, [key]: on }))} />
+          </div>
+          <p className="text-xs text-muted-foreground">{hint}</p>
+          {errors[key] && <p className="text-sm text-[#ff8f9a]">{errors[key]}</p>}
+        </div>
       ))}
       {failed && (
         <p role="alert" className="text-sm text-[#ff8f9a]">
