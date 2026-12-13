@@ -17,6 +17,7 @@ Assist soll beim Kochen helfen: mehrere Timer und Wecker per Sprache, die am ReS
 8. Als Betreiber möchte ich in den Einstellungen Radio-Favoriten pflegen und jedem Gerät seinen Media Player aus Home Assistant zuordnen.
 9. Als Nutzer möchte ich in der Web-App alle Timer und Wecker aller Geräte sehen (Restzeit bzw. nächster Termin, Zustand) und sie dort anlegen, ändern, löschen sowie wiederkehrende Wecker aus- und einschalten.
 10. Als Nutzer möchte ich in der Web-App je Gerät sehen, ob und welcher Sender läuft, einen Favoriten per Klick starten, stoppen und die Lautstärke ändern.
+11. Als Betreiber möchte ich die Einstellungen nach Bereichen gegliedert sehen statt als eine lange Liste, damit ich schneller finde, was ich suche.
 
 ## Goals
 - Klingeln ohne GPT-Live-Sitzung und ohne Home Assistant.
@@ -28,7 +29,7 @@ Assist soll beim Kochen helfen: mehrere Timer und Wecker per Sprache, die am ReS
 - Nachklingeln oder Benachrichtigung, wenn das Gerät beim Ablauf nicht verbunden ist.
 - Klingeln in der Web-App.
 - Radio auf fremden Media Playern (Sonos usw.).
-- iPhone-Design und -Tests für das neue UI (Ansicht und Einstellungen); iPad, Android.
+- iPhone-Design und -Tests für die Ansicht „Timer, Wecker, Radio“; iPad, Android.
 - Umbau des vorhandenen HA-Weckers im Gerät (`alarm_time`, `alarm_on`, `alarm_action`): bleibt unberührt.
 
 ## Anti-goals
@@ -37,7 +38,8 @@ Assist soll beim Kochen helfen: mehrere Timer und Wecker per Sprache, die am ReS
 
 ## Platforms
 - Geräte: ReSpeaker XVF3800 mit ESPHome 2026.11.3 und `va_pipecat` (Fork `StefanW86/pipecat-homeassistant`), per `ws://` an Assist. Heute ein Gerät („Küche“), künftig mehrere.
-- Neues UI (Ansicht „Timer, Wecker, Radio“ und Einstellungen): nur Desktop-Browser (Chromium 1440×900), nur dunkel.
+- Ansicht „Timer, Wecker, Radio“: nur Desktop-Browser (Chromium 1440×900), nur dunkel.
+- Einstellungen (umgebaut): Desktop und iPhone (WebKit, Touch), nur dunkel.
 - Server: Node 26, Docker, Zeitzone der Wecker Europe/Berlin.
 
 ## Technology
@@ -72,9 +74,10 @@ Assist soll beim Kochen helfen: mehrere Timer und Wecker per Sprache, die am ReS
 8. **Grenzen:** beliebig viele Timer, Dauer 1 s bis 24 h, Name freiwillig. Ungültige Angaben (Dauer 0, Uhrzeit unklar, unbekanntes Gerät) meldet das Werkzeug als Fehler, Assist fragt nach.
 9. **Radio-Ziel:** ohne Raumangabe das sprechende Gerät, mit Raumangabe ein anderes Assist-Gerät. Fehlt die Media-Player-Zuordnung oder ist HA nicht erreichbar: gesprochene Fehlermeldung.
 10. **Sender:** Favoriten zuerst, dann radio-browser.info, bester Treffer.
-11. **Plattform UI:** nur Desktop, auch für die neue Ansicht (zweimal so entschieden).
+11. **Plattform UI:** Die neue Ansicht nur für Desktop (zweimal so entschieden); die umgebauten Einstellungen für Desktop und iPhone.
 12. **Ansicht in der Web-App, voll bedienbar** (nachträglich ergänzt, Stefan: „alle Timer/Wecker und Co sichtbar“): alle Timer und Wecker aller Geräte mit Name, Gerät, laufender Restzeit bzw. nächstem Termin und Zustand (läuft, geklingelt, verpasst, aus); anlegen und ändern per Formular (Dauer bzw. Uhrzeit, Wochentage, Gerät, Name), löschen, wiederkehrende Wecker aus/an.
 13. **Radio in der Ansicht:** je Gerät Zustand und Sender, Favorit per Klick starten, Stopp, Lautstärke. Favoritenpflege bleibt in den Einstellungen; freie Sendersuche nur per Sprache.
+14. **Einstellungen nach Bereichen** (nachträglich ergänzt, Stefan: „aktuell eine lange Liste links, mach das übersichtlicher“): Assistent, MCP-Server, Sprache und Live, Geräte, Radio, System. Desktop: Bereichsnavigation links, rechts nur der gewählte Bereich. iPhone zieht mit: Bereichsliste, ein Tap öffnet den Bereich als eigene Seite mit Zurück-Pfeil; die bestehenden iPhone-Tests der Einstellungen werden angepasst. Inhalte der bestehenden Bereiche bleiben unverändert.
 
 ## Glossary
 - **Timer:** läuft eine Dauer ab und klingelt einmal.
