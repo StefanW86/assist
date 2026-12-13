@@ -525,7 +525,7 @@ describe("Werkzeuge auf dem Geräte-Weg", () => {
     it("Folgerunde: Ton vor Transkript → Vorrunde bleibt 700, neue Runde 400 ms", async () => {
       const { env, dev, turn } = await clocked();
       await turn(1000, 1700, "Hallo", "Hi");
-      await turn(5000, 5400, "Danke", "Gern");
+      await turn(50_000, 50_400, "Danke", "Gern");
       dev.send("stop");
       await vi.waitFor(() => expect(env.records).toHaveLength(1));
       expect(env.records[0].rounds.map((r) => [r.user, r.firstAudioMs])).toEqual([["Hallo", 700], ["Danke", 400]]);

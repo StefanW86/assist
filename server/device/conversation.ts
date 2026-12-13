@@ -82,7 +82,16 @@ export function createConversations({
     let idleTimer: NodeJS.Timeout | undefined;
     let limitTimer: NodeJS.Timeout | undefined;
     const rounds: Round[] = [];
-    const round = () => rounds.at(-1) ?? rounds[rounds.push({ user: "", assistant: "", firstAudioMs: null, tools: [] }) - 1];
+    // Kam der Ton vor dem finalen Nutzer-Transkript, wartet die Latenz hier auf ihre Runde.
+    let pendingFirstAudioMs: number | null = null;
+    let roundAt = -1;
+    const addRound = (user: string) => {
+      rounds.push({ user, assistant: "", firstAudioMs: pendingFirstAudioMs, tools: [] });
+      pendingFirstAudioMs = null;
+      roundAt = now();
+      return rounds[rounds.length - 1];
+    };
+    const round = () => rounds.at(-1) ?? addRound("");
 
     const setPhase = (name: string, extra?: Record<string, unknown>) => link.send(phase(name, turnId(), extra));
     const pauseIdle = () => clearTimeout(idleTimer);
@@ -136,8 +145,12 @@ export function createConversations({
       if (loud && !speaking) {
         speaking = true;
         followUp = false;
-        const r = rounds.at(-1);
-        if (r && lastLoudInputAt !== null) r.firstAudioMs ??= Math.max(0, t - lastLoudInputAt);
+        if (lastLoudInputAt !== null) {
+          const ms = Math.max(0, t - lastLoudInputAt);
+          // Die Runde dieser Äußerung gehört nur dazu, wenn sie nach dem letzten lauten Mikrofon-Paket entstand.
+          if (roundAt >= lastLoudInputAt) rounds[rounds.length - 1].firstAudioMs ??= ms;
+          else pendingFirstAudioMs = ms;
+        }
         pauseIdle();
         setPhase("speaking");
       }
@@ -152,7 +165,7 @@ export function createConversations({
     const user = createTranscript(INPUT_TRANSCRIPT_DELTA, [OUTPUT_TRANSCRIPT_DELTA, DELEGATION_CREATED, SESSION_CLOSED], (text, final) => {
       if (!final) return;
       tools.addUtterance(text);
-      rounds.push({ user: text, assistant: "", firstAudioMs: null, tools: [] });
+      addRound(text);
     });
     const assistant = createTranscript(OUTPUT_TRANSCRIPT_DELTA, [INPUT_TRANSCRIPT_DELTA, SESSION_CLOSED], (text, final) => {
       if (!final) return;
