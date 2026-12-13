@@ -12,4 +12,4 @@ Sprachassistent: React/Vite (`web/`), Hono-Server (`server/`, Node 26), OpenAI L
 - Geräte: `desktop` (Chromium 1440×900), `iphone` (WebKit); nur Dunkel. Design: https://claude.ai/artifact/SrxJBkA4H26Nc8keFyQhhv
 - Vorschau: `scripts/preview.sh` (Prod-Build Port 3215 + https-Quick-Tunnel, braucht `.env.preview`, Daten in `data-preview/`), stoppen `scripts/preview.sh stop`.
 - Integration: main, merge
-- Nicht im Umfang: OAuth für MCP, Android/iPad, mehrere Nutzer. Akzeptiert: SSRF durch eingeloggten Nutzer (Proxy-Modus), Token an OpenAI im Direkt-Modus.
+- Nicht im Umfang: OAuth für MCP, Android/iPad, mehrere Nutzer, TLS auf dem Geräte-Port, eigene Sprachkette. Akzeptiert: SSRF durch eingeloggten Nutzer (Proxy-Modus), Token an OpenAI im Direkt-Modus.
