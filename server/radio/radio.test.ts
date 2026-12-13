@@ -67,7 +67,7 @@ describe("Lautstärke, Stopp, Status", () => {
     expect(ha.callTool).toHaveBeenCalledWith(...service("media_stop"));
   });
 
-  const state = (s: string) => (n: string) => (n === "ha_get_state" ? { entity_id: "media_player.kueche", state: s, attributes: { volume_level: 0.5 } } : {});
+  const state = (s: string) => (n: string, _a?: unknown) => (n === "ha_get_state" ? { entity_id: "media_player.kueche", state: s, attributes: { volume_level: 0.5 } } : {});
 
   it("status: playing mit Sender, paused idle ohne Sender, unavailable und Fehler", async () => {
     let current = "playing";

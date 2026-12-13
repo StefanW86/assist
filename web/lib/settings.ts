@@ -16,8 +16,9 @@ export const SAVE_FAILED = "Speichern fehlgeschlagen – bitte erneut versuchen"
 export const PROMPT_MAX = 4000;
 
 export type { LiveSettings } from "../../server/settings/validate.ts";
-export type DeviceView = { id: number; name: string; enabled: boolean; createdAt: string };
-export type SettingsData = { prompt: string; servers: ServerView[]; live: LiveSettings; devices: DeviceView[]; deviceEndpoint: string | null };
+export type DeviceView = { id: number; name: string; enabled: boolean; mediaPlayer: string | null; createdAt: string };
+export type RadioFavoriteView = { id: number; name: string; url: string };
+export type SettingsData = { prompt: string; servers: ServerView[]; live: LiveSettings; devices: DeviceView[]; radioFavorites: RadioFavoriteView[]; deviceEndpoint: string | null };
 
 export const loadSettings = () => getJson<SettingsData>("/api/settings");
 export const saveLive = (live: LiveSettings) => putJson<void>("/api/settings/live", live);

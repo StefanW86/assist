@@ -80,7 +80,7 @@ describe("Settings-API", () => {
       prompt: "",
       servers: [{ id: created.id, name: "MyPantry", url: server.url, description: "Vorräte", mode: "proxy", confirm: "writes", enabled: true, hasToken: true }],
       live: b.store.getLive(),
-      devices: [],
+      devices: [], radioFavorites: [],
       deviceEndpoint: null,
     });
     expect(readFileSync(b.file).includes(Buffer.from("geheim"))).toBe(false);

@@ -19,7 +19,7 @@ describe("findStation", () => {
   });
 
   it("radio-browser: erster gültiger Sender, Anfrage mit name, countrycode und User-Agent", async () => {
-    const fetch = vi.fn(async () =>
+    const fetch = vi.fn(async (_url: string, _init?: RequestInit) =>
       json([
         { name: "a", url_resolved: "http://a", hls: 0, lastcheckok: 0 },
         { name: "b", url_resolved: "http://b", hls: 1, lastcheckok: 1 },
@@ -38,7 +38,7 @@ describe("findStation", () => {
   });
 
   it("Netzfehler: zweiter Host, dann search_failed", async () => {
-    const fetch = vi.fn(async () => {
+    const fetch = vi.fn(async (_url: string, _init?: RequestInit): Promise<Response> => {
       throw new Error("down");
     });
     expect(await findStation("x", [], fetch)).toEqual({ error: "search_failed" });

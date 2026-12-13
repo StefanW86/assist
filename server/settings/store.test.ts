@@ -54,7 +54,7 @@ describe("Geräte", () => {
   it("listDevices ohne Token; updateDevice liefert das Gerät bzw. null", () => {
     const { store } = open();
     const { device } = store.createDevice("Bad");
-    expect(store.listDevices()).toEqual([{ id: device.id, name: "Bad", enabled: true, createdAt: expect.any(String) }]);
+    expect(store.listDevices()).toEqual([{ id: device.id, name: "Bad", enabled: true, mediaPlayer: null, createdAt: expect.any(String) }]);
     expect(store.updateDevice(device.id, { name: "Flur", enabled: false })).toEqual({ ...device, name: "Flur", enabled: false });
     expect(store.updateDevice(99, { name: "x", enabled: true })).toBeNull();
   });
