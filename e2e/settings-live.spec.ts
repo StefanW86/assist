@@ -41,7 +41,7 @@ test("Modell wählen und speichern", async ({ page }) => {
 });
 
 test("Ungültiger Wert zeigt den Serverfehler am Feld und speichert nichts", async ({ page }) => {
-  test.skip(test.info().project.name !== "desktop");
+  test.skip(test.info().project.name !== "desktop-live");
   const old = await getLive(page);
   await page.getByRole("button", { name: "Einstellungen" }).click();
   await page.getByLabel("Nachfrage-Fenster").fill("1");
