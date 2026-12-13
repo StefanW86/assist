@@ -78,7 +78,7 @@ describe("Kennzahlen", () => {
     expect(s.stats(NOW).firstAudioMs).toEqual({ mean: 1050, p95: 1900 });
     s.add({ ...base, rounds: [round(null), round(0)] });
     // letzte 20 mit Wert: 0 und 200 … 2000
-    expect(s.stats(NOW).firstAudioMs).toEqual({ mean: 1000, p95: 1900 });
+    expect(s.stats(NOW).firstAudioMs).toEqual({ mean: 1045, p95: 1900 });
   });
 
   it("Runden über mehrere Gespräche, null-Werte zählen nicht", () => {

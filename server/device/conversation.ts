@@ -5,6 +5,7 @@ import { type LiveEnd, openLiveSession } from "../live-ws.ts";
 import { SPEAKER_HINT } from "../prompt.ts";
 import type { SettingsStore } from "../settings/store.ts";
 import type { Tools } from "../tools.ts";
+import type { Round } from "../measure/store.ts";
 import { createUpsampler, rms } from "./audio.ts";
 import { error, interrupt, phase } from "./protocol.ts";
 import type { DeviceLink } from "./server.ts";
@@ -30,10 +31,9 @@ export type ConversationRecord = {
   overLimit: boolean;
   rounds: Round[];
 };
-export type Round = { user: string; assistant: string; tools: { name: string; ms: number }[] };
 
 type LiveEvent = { type?: string; delta?: string };
-type Conversation = { readonly ending: boolean; wake(): void; input(pcm16k: Buffer): void; bargeIn(): void; end(reason: EndReason): Promise<void> };
+type Conversation = { readonly deviceId: number; readonly ending: boolean; wake(): void; input(pcm16k: Buffer): void; bargeIn(): void; end(reason: EndReason): Promise<void> };
 
 /** One conversation per device = one GPT Live session, opened only on `wake`. */
 export function createConversations({
@@ -78,10 +78,11 @@ export function createConversations({
     let delegating = false;
     let followUp = false;
     let silentSince: number | null = null;
+    let lastLoudInputAt: number | null = null;
     let idleTimer: NodeJS.Timeout | undefined;
     let limitTimer: NodeJS.Timeout | undefined;
     const rounds: Round[] = [];
-    const round = () => rounds.at(-1) ?? rounds[rounds.push({ user: "", assistant: "", tools: [] }) - 1];
+    const round = () => rounds.at(-1) ?? rounds[rounds.push({ user: "", assistant: "", firstAudioMs: null, tools: [] }) - 1];
 
     const setPhase = (name: string, extra?: Record<string, unknown>) => link.send(phase(name, turnId(), extra));
     const pauseIdle = () => clearTimeout(idleTimer);
@@ -135,6 +136,8 @@ export function createConversations({
       if (loud && !speaking) {
         speaking = true;
         followUp = false;
+        const r = rounds.at(-1);
+        if (r && lastLoudInputAt !== null) r.firstAudioMs ??= Math.max(0, t - lastLoudInputAt);
         pauseIdle();
         setPhase("speaking");
       }
@@ -149,7 +152,7 @@ export function createConversations({
     const user = createTranscript(INPUT_TRANSCRIPT_DELTA, [OUTPUT_TRANSCRIPT_DELTA, DELEGATION_CREATED, SESSION_CLOSED], (text, final) => {
       if (!final) return;
       tools.addUtterance(text);
-      rounds.push({ user: text, assistant: "", tools: [] });
+      rounds.push({ user: text, assistant: "", firstAudioMs: null, tools: [] });
     });
     const assistant = createTranscript(OUTPUT_TRANSCRIPT_DELTA, [INPUT_TRANSCRIPT_DELTA, SESSION_CLOSED], (text, final) => {
       if (!final) return;
@@ -248,6 +251,7 @@ export function createConversations({
     watchdog.add(watched);
 
     const self: Conversation = {
+      deviceId: link.device.id,
       get ending() {
         return reason !== null;
       },
@@ -257,6 +261,7 @@ export function createConversations({
       },
       input(pcm16k) {
         if (reason) return;
+        if (rms(pcm16k) >= LOUD_RMS) lastLoudInputAt = now();
         const pcm = upsample(pcm16k);
         if (startedAt !== null) return live.appendAudio(pcm);
         pending.push({ at: now(), pcm });
@@ -270,6 +275,7 @@ export function createConversations({
     return self;
   }
 
+  const lastWake = new Map<number, number>();
   return {
     attach(link: DeviceLink) {
       reload();
@@ -277,6 +283,7 @@ export function createConversations({
       let conv: Conversation | null = null;
       link.on("message", (msg) => {
         if (msg === "wake") {
+          lastWake.set(link.device.id, now());
           turnId++;
           link.send(phase("listening", turnId));
           if (conv && !conv.ending) return conv.wake();
@@ -291,6 +298,10 @@ export function createConversations({
       link.on("close", () => void conv?.end("disconnect"));
     },
     openCount: () => open.size,
+    deviceState: (id: number) => ({
+      lastWakeAt: lastWake.has(id) ? new Date(lastWake.get(id)!).toISOString() : null,
+      sessionOpen: [...open].some((c) => c.deviceId === id),
+    }),
     closeAll: async (reason: EndReason) => void (await Promise.all([...open].map((c) => c.end(reason)))),
   };
 }

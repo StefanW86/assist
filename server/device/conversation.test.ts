@@ -480,6 +480,7 @@ describe("Werkzeuge auf dem Geräte-Weg", () => {
     await delay(200);
     dev.ws.send(Buffer.from(new Int16Array(320).fill(100).buffer));
     say(s, "Hallo");
+    s.emit({ type: "session.output_transcript.delta", delta: "Hi" });
     await delay(150);
     s.speak(300);
     await vi.waitFor(() => expect(isFollowUp(dev.lastPhase())).toBe(true), { timeout: 3000 });

@@ -5,6 +5,9 @@ import type { Config } from "./config.ts";
 import type { McpClient } from "./mcp/client.ts";
 import { ConfirmationStore } from "./ha/guard.ts";
 import { type LiveClient, sessionFromSettings } from "./live.ts";
+import type { DeviceServer } from "./device/server.ts";
+import { type DeviceActivity, measureRoutes } from "./measure/routes.ts";
+import type { MeasureStore } from "./measure/store.ts";
 import { callRoutes } from "./phone.ts";
 import { settingsRoutes } from "./settings/routes.ts";
 import type { SettingsStore } from "./settings/store.ts";
@@ -18,6 +21,9 @@ export type AppDeps = {
   now?: () => number;
   onDeviceChanged?: (id: number) => void;
   tools?: Tools; // mit dem Geräte-Weg geteilt
+  measure?: MeasureStore;
+  devices?: Pick<DeviceServer, "status">;
+  conversations?: DeviceActivity;
 };
 
 export function createApp(deps: AppDeps): Hono {
@@ -43,5 +49,9 @@ export function createApp(deps: AppDeps): Hono {
   app.route("/", callRoutes(deps.config, deps.settings));
   app.route("/api", tools.routes);
   app.route("/api", settingsRoutes(deps.settings, deps.config, deps.onDeviceChanged));
+  if (deps.measure) {
+    const devices = deps.devices ?? { status: () => [] };
+    app.route("/api", measureRoutes({ store: deps.measure, settings: deps.settings, devices, conversations: deps.conversations ?? { deviceState: () => ({ lastWakeAt: null, sessionOpen: false }) }, now }));
+  }
   return app;
 }
