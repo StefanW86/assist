@@ -4,6 +4,7 @@ import { serve } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { createApp } from "./app.ts";
 import { ring } from "./device/protocol.ts";
+import { createRadio } from "./radio/radio.ts";
 import { createScheduler } from "./schedule/scheduler.ts";
 import { openScheduleStore } from "./schedule/store.ts";
 import { createConversations } from "./device/conversation.ts";
@@ -24,11 +25,12 @@ const measure = openMeasureStore(join(config.dataDir, "assist.db"));
 // Listens on all interfaces (needed in the container); the LAN binding is done by Compose.
 const ha = createMcpClient(config.haMcpUrl, config.haToken);
 // Browser und Geräte teilen Werkzeuge und Bestätigungsspeicher (eine Instanz je App)
-const tools = createTools({ ha, config, settings, store: new ConfirmationStore(Date.now) });
+const schedule = openScheduleStore(join(config.dataDir, "assist.db"), Date.now);
+const radio = createRadio({ ha, settings });
+const tools = createTools({ ha, config, settings, store: new ConfirmationStore(Date.now), schedule, radio });
 const conversations = createConversations({ settings, config, tools, onEnd: (r) => measure.add({ source: "device", ...r }) });
 const devices = config.devicePort ? await startDeviceServer({ port: config.devicePort, settings, onConnect: conversations.attach }) : null;
 if (devices) console.log(`Geräte-Port ${devices.port}`);
-const schedule = openScheduleStore(join(config.dataDir, "assist.db"), Date.now);
 const scheduler = createScheduler({ store: schedule, ring: (id) => devices?.send(id, ring()) ?? false, now: Date.now });
 scheduler.start();
 const app = createApp({

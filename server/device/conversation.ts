@@ -2,7 +2,7 @@ import type { Config } from "../config.ts";
 import { createDelegationHandler, createTranscript, DELEGATION_CREATED, INPUT_TRANSCRIPT_DELTA, OUTPUT_TRANSCRIPT_DELTA, SESSION_CLOSED } from "../delegation.ts";
 import { sessionFromSettings } from "../live.ts";
 import { type LiveEnd, openLiveSession } from "../live-ws.ts";
-import { FAREWELL_PROMPT, greetingPrompt, SPEAKER_HINT } from "../prompt.ts";
+import { FAREWELL_PROMPT, greetingPrompt, speakerHint } from "../prompt.ts";
 import type { SettingsStore } from "../settings/store.ts";
 import { createStopDetector } from "../stopWords.ts";
 import type { Tools } from "../tools.ts";
@@ -66,8 +66,8 @@ export function createConversations({
       (e) => console.warn("MCP-Server laden fehlgeschlagen:", e instanceof Error ? e.message : e),
     );
   };
-  const buildSession = (greeting: boolean) => ({
-    ...sessionFromSettings(settings, loaded ?? { servers: [], tools: [] }, SPEAKER_HINT),
+  const buildSession = (greeting: boolean, deviceName: string) => ({
+    ...sessionFromSettings(settings, loaded ?? { servers: [], tools: [] }, { voiceHint: speakerHint(deviceName), now: now() }),
     audio: { format: { type: "audio/pcm", rate: 24000 } },
     ...(greeting ? { input: [{ type: "message", role: "developer", content: [{ type: "input_text", text: greetingPrompt(now()) }] }] } : {}),
   });
@@ -75,6 +75,8 @@ export function createConversations({
 
   function start(link: DeviceLink, turnId: () => number, done: (c: Conversation) => void): Conversation {
     const wakeAt = now();
+    // Der Name kann seit dem Verbinden geändert worden sein.
+    const currentName = () => settings.listDevices().find((d) => d.id === link.device.id)?.name ?? link.device.name;
     const upsample = createUpsampler();
     const gain = settings.getLive().deviceGainPct / 100;
     let pending: { at: number; pcm: Buffer }[] = [];
@@ -229,7 +231,7 @@ export function createConversations({
       (msg) => !reason && live.send(msg),
       async (name, args) => {
         user.end();
-        return tools.callTool(name, args as Record<string, unknown>);
+        return tools.callTool(name, args as Record<string, unknown>, { deviceId: link.device.id });
       },
       // Der Handler kennt offene Aufrufe und ausstehende response.create; ein response.completed allein beendet nichts.
       (active) => {
@@ -291,7 +293,7 @@ export function createConversations({
       assistant.end();
       const endedAt = now();
       onEnd({
-        deviceName: settings.listDevices().find((d) => d.id === link.device.id)?.name ?? link.device.name,
+        deviceName: currentName(),
         startedAt: new Date(wakeAt).toISOString(),
         endedAt: new Date(endedAt).toISOString(),
         billedSeconds: liveEnd.billedSeconds,
@@ -303,7 +305,7 @@ export function createConversations({
       });
     }
 
-    const live = openLive({ url: config.liveWsUrl, apiKey: config.openaiApiKey, session: buildSession(greeting), onEvent, onEnd: finished });
+    const live = openLive({ url: config.liveWsUrl, apiKey: config.openaiApiKey, session: buildSession(greeting, currentName()), onEvent, onEnd: finished });
     const watched = {
       startedAt: wakeAt,
       terminate() {
