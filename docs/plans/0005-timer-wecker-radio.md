@@ -15,6 +15,8 @@ Assist soll beim Kochen helfen: mehrere Timer und Wecker per Sprache, die am ReS
 6. Als Nutzer möchte ich per Sprache einen Radiosender starten, der auf dem Gerät spielt, an dem ich spreche, oder per Raumangabe auf einem anderen Assist-Gerät.
 7. Als Nutzer möchte ich Radio stoppen, die Lautstärke ändern und fragen, was läuft.
 8. Als Betreiber möchte ich in den Einstellungen Radio-Favoriten pflegen und jedem Gerät seinen Media Player aus Home Assistant zuordnen.
+9. Als Nutzer möchte ich in der Web-App alle Timer und Wecker aller Geräte sehen (Restzeit bzw. nächster Termin, Zustand) und sie dort anlegen, ändern, löschen sowie wiederkehrende Wecker aus- und einschalten.
+10. Als Nutzer möchte ich in der Web-App je Gerät sehen, ob und welcher Sender läuft, einen Favoriten per Klick starten, stoppen und die Lautstärke ändern.
 
 ## Goals
 - Klingeln ohne GPT-Live-Sitzung und ohne Home Assistant.
@@ -24,9 +26,9 @@ Assist soll beim Kochen helfen: mehrere Timer und Wecker per Sprache, die am ReS
 ## Non-goals
 - Schlummern; Ansage des Timer-Namens; unterschiedliche Klingeltöne.
 - Nachklingeln oder Benachrichtigung, wenn das Gerät beim Ablauf nicht verbunden ist.
-- Übersicht der Timer/Wecker in der Web-App; Klingeln in der Web-App.
+- Klingeln in der Web-App.
 - Radio auf fremden Media Playern (Sonos usw.).
-- iPhone-Design und -Tests für das neue Einstellungs-UI; iPad, Android.
+- iPhone-Design und -Tests für das neue UI (Ansicht und Einstellungen); iPad, Android.
 - Umbau des vorhandenen HA-Weckers im Gerät (`alarm_time`, `alarm_on`, `alarm_action`): bleibt unberührt.
 
 ## Anti-goals
@@ -35,7 +37,7 @@ Assist soll beim Kochen helfen: mehrere Timer und Wecker per Sprache, die am ReS
 
 ## Platforms
 - Geräte: ReSpeaker XVF3800 mit ESPHome 2026.11.3 und `va_pipecat` (Fork `StefanW86/pipecat-homeassistant`), per `ws://` an Assist. Heute ein Gerät („Küche“), künftig mehrere.
-- Einstellungs-UI: nur Desktop-Browser (Chromium 1440×900), nur dunkel.
+- Neues UI (Ansicht „Timer, Wecker, Radio“ und Einstellungen): nur Desktop-Browser (Chromium 1440×900), nur dunkel.
 - Server: Node 26, Docker, Zeitzone der Wecker Europe/Berlin.
 
 ## Technology
@@ -44,7 +46,8 @@ Assist soll beim Kochen helfen: mehrere Timer und Wecker per Sprache, die am ReS
 - Geräteprotokoll `va-pipecat`: neue Servernachricht zum Starten des Klingelns (das Gerät vergleicht Teilstrings, Nachrichten kompakt halten). Im Fork ein Auslöser dafür, im YAML schaltet er `timer_ringing` ein (vorhanden: Ton in Schleife, LEDs, Musik leiser, „Stop“-Wort, Auto-Aus nach 15 min). Fork-Commit im YAML neu festnageln.
 - Werkzeuge fürs Sprachmodell (Gerät und Web-App): Timer/Wecker stellen, auflisten (mit Restzeit bzw. nächstem Termin), ändern, löschen, wiederkehrenden Wecker aus/an; Radio starten, stoppen, Lautstärke, Status. Das aufrufende Gerät ist dem Server bekannt und Standardziel.
 - Radio: Favoriten in den Einstellungen (Name + Stream-Adresse) treffen zuerst; sonst Suche über die offene API von radio-browser.info. Wiedergabe über Home Assistant (ha-mcp, `media_player.play_media`) auf dem dem Gerät zugeordneten Media Player (Küche: `media_player.respeaker_xvf3800_assistant_media_player`).
-- API: bestehender Stil der Einstellungs-Routen; neu Favoriten (anlegen, ändern, löschen, auflisten) und Feld „Media Player“ am Gerät.
+- Frontend: neue Ansicht „Timer, Wecker, Radio“ neben Sprache, Test und Einstellungen.
+- API: bestehender Stil der Einstellungs-Routen; neu Favoriten (anlegen, ändern, löschen, auflisten), Feld „Media Player“ am Gerät, Timer/Wecker (auflisten, anlegen, ändern, löschen, aus/an) und Radio je Gerät (Status, Favorit starten, stoppen, Lautstärke). Web-Ansicht und Sprachwerkzeuge nutzen dieselbe Fachlogik.
 
 ## Constraints
 - Stefan flasht das Gerät selbst über das ESPHome-Dashboard und nimmt am Gerät ab; Tests laufen mit Fake-Gerät und Fake-Live.
@@ -62,14 +65,16 @@ Assist soll beim Kochen helfen: mehrere Timer und Wecker per Sprache, die am ReS
 1. **Klingelweg Assist → Gerät direkt.** Server führt Timer und Wecker, das Gerät klingelt lokal. Keine GPT-Sitzung, kein HA.
 2. **Wecker einmalig und wiederkehrend** (Wochentage), ohne Schlummern. Wiederkehrende bleiben bestehen und sind aus-/einschaltbar.
 3. **Gerätebezug:** Ein Timer/Wecker gehört dem Gerät, an dem er gestellt wurde, und klingelt nur dort. Abfragen und Löschen von jedem Gerät; mit Raumangabe (= Gerätename in Assist) auch für ein anderes Gerät stellbar.
-4. **Web-App:** Timer/Wecker und Radio nur für ein benanntes Gerät; gibt es genau ein Gerät, wird es ohne Nachfrage genommen, bei mehreren fragt Assist nach.
+4. **Web-App per Sprache:** Timer/Wecker und Radio nur für ein benanntes Gerät; gibt es genau ein Gerät, wird es ohne Nachfrage genommen, bei mehreren fragt Assist nach.
 5. **Gerät beim Ablauf nicht verbunden → verfällt.** Einmalige Einträge sind weg, wiederkehrende Wecker laufen zum nächsten Termin weiter. Kein Nachklingeln, keine Benachrichtigung (Stefans Entscheidung gegen die Empfehlung „Nachklingeln + HA-Benachrichtigung“).
 6. **Alle klingeln gleich.** Szenario Nudeln und Eier gleichzeitig: nur Klingeln; „Welcher Timer war das?“ beantwortet Assist in einer vom Nutzer gestarteten Sitzung (abgelaufene Einträge bleiben dafür kurz abfragbar).
 7. **Klingeln auch während eines laufenden Gesprächs**; „Stop“ beendet zuerst das Klingeln (vorhandenes Verhalten im YAML). Beenden nur durch „Stop“ oder nach 15 min.
 8. **Grenzen:** beliebig viele Timer, Dauer 1 s bis 24 h, Name freiwillig. Ungültige Angaben (Dauer 0, Uhrzeit unklar, unbekanntes Gerät) meldet das Werkzeug als Fehler, Assist fragt nach.
 9. **Radio-Ziel:** ohne Raumangabe das sprechende Gerät, mit Raumangabe ein anderes Assist-Gerät. Fehlt die Media-Player-Zuordnung oder ist HA nicht erreichbar: gesprochene Fehlermeldung.
 10. **Sender:** Favoriten zuerst, dann radio-browser.info, bester Treffer.
-11. **Plattform UI:** nur Desktop.
+11. **Plattform UI:** nur Desktop, auch für die neue Ansicht (zweimal so entschieden).
+12. **Ansicht in der Web-App, voll bedienbar** (nachträglich ergänzt, Stefan: „alle Timer/Wecker und Co sichtbar“): alle Timer und Wecker aller Geräte mit Name, Gerät, laufender Restzeit bzw. nächstem Termin und Zustand (läuft, geklingelt, verpasst, aus); anlegen und ändern per Formular (Dauer bzw. Uhrzeit, Wochentage, Gerät, Name), löschen, wiederkehrende Wecker aus/an.
+13. **Radio in der Ansicht:** je Gerät Zustand und Sender, Favorit per Klick starten, Stopp, Lautstärke. Favoritenpflege bleibt in den Einstellungen; freie Sendersuche nur per Sprache.
 
 ## Glossary
 - **Timer:** läuft eine Dauer ab und klingelt einmal.
