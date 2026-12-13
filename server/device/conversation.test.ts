@@ -580,6 +580,86 @@ describe("Werkzeuge auf dem Geräte-Weg", () => {
   });
 });
 
+describe("Begrüßung am Gerät", () => {
+  const loudMic = () => Buffer.from(new Int16Array(320).fill(5000).buffer);
+  const startInput = (s: FakeSession) => (s.received[0].session as { input?: { type: string; role: string; content: { type: string; text: string }[] }[] }).input;
+
+  it("an: session.start mit genau einer Entwickler-Nachricht samt Begrüßungsauftrag und Uhrzeit; aus: kein input", async () => {
+    const at = Date.UTC(2026, 11, 13, 17, 5); // 18:05 in Berlin
+    const on = await setup({ live: { deviceGreeting: true }, now: () => at });
+    (await on.device()).send("wake");
+    await vi.waitFor(() => expect(on.fake.sessions[0]?.received[0]?.type).toBe("session.start"));
+    const input = startInput(on.fake.sessions[0])!;
+    expect(input).toEqual([{ type: "message", role: "developer", content: [{ type: "input_text", text: expect.any(String) }] }]);
+    expect(input[0].content[0].text).toMatch(/begrüß/i);
+    expect(input[0].content[0].text).toContain("18:05");
+
+    const off = await setup();
+    (await off.device()).send("wake");
+    await vi.waitFor(() => expect(off.fake.sessions[0]?.received[0]?.type).toBe("session.start"));
+    expect(off.fake.sessions[0].received[0].session).not.toHaveProperty("input");
+  });
+
+  it("vor der ersten Äußerung kommt Mikrofon-Ton bei Live an, auch Stille", async () => {
+    const env = await setup({ live: { deviceGreeting: true } });
+    const dev = await env.device();
+    const s = await wakeStarted(env, dev);
+    for (let i = 0; i < 3; i++) dev.ws.send(Buffer.alloc(640));
+    await vi.waitFor(() => expect(Buffer.concat(s.audio).length).toBe(3 * 640 * 1.5));
+    expect(isLoud(Buffer.concat(s.audio))).toBe(false);
+  });
+
+  it("Begrüßung läuft über den Ausgabeweg: speaking → listening mit follow_up; Dazwischensprechen unterbricht", async () => {
+    const env = await setup({ live: { deviceGreeting: true } });
+    const dev = await env.device();
+    const s = await wakeStarted(env, dev);
+    const phases = await answer(dev, s);
+    expect(phases.map((p) => p.phase)).toEqual(["speaking", "listening"]);
+    expect(isFollowUp(phases[1])).toBe(true);
+
+    const dev2 = await env.device("Flur");
+    const s2 = await wakeStarted(env, dev2);
+    s2.speak(1000);
+    await vi.waitFor(() => expect(dev2.lastPhase()?.phase).toBe("speaking"));
+    say(s2, "Moment mal");
+    await vi.waitFor(() => expect(dev2.texts().at(-1)).toEqual({ type: "interrupt", reason: "barge_in", turn_id: 1 }));
+  });
+
+  it("Messung: Begrüßung als eigene Runde ohne firstAudioMs; die erste Frage misst ab ihrem eigenen lauten Mikrofon-Paket", async () => {
+    const clock = { t: 1000 };
+    const env = await setup({ live: { deviceGreeting: true }, now: () => clock.t });
+    const dev = await env.device();
+    const s = await wakeStarted(env, dev);
+    const spoken = async () => {
+      s.speak(300);
+      await vi.waitFor(() => expect(dev.lastPhase()?.phase).toBe("speaking"), { timeout: 2000 });
+      await vi.waitFor(() => (clock.t += 100, expect(isFollowUp(dev.lastPhase())).toBe(true)), { timeout: 3000, interval: 10 });
+    };
+    // Rest des Aktivierungsworts: laut, aber keine Frage
+    dev.ws.send(loudMic());
+    await delay(50);
+    clock.t = 1500;
+    s.emit({ type: "session.output_transcript.delta", delta: "Guten Abend!" });
+    await spoken();
+
+    clock.t = 50_000;
+    dev.ws.send(loudMic());
+    await delay(50);
+    say(s, "Wie spät ist es?");
+    await delay(50);
+    clock.t = 50_400;
+    await spoken();
+    s.emit({ type: "session.output_transcript.delta", delta: "Kurz nach sechs." });
+    await delay(50);
+    dev.send("stop");
+    await vi.waitFor(() => expect(env.records).toHaveLength(1));
+    expect(env.records[0].rounds).toEqual([
+      { user: "", assistant: "Guten Abend!", firstAudioMs: null, tools: [] },
+      { user: "Wie spät ist es?", assistant: "Kurz nach sechs.", firstAudioMs: 400, tools: [] },
+    ]);
+  });
+});
+
 describe("loadSession-Läufe", () => {
   it("nur das Ergebnis des zuletzt gestarteten Laufs zählt, auch wenn ein früherer später fertig wird", async () => {
     const settings = openSettingsStore(":memory:", KEY);
