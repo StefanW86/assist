@@ -7,6 +7,7 @@
 - `api: reboot_timeout: 0s` (kein Neustart ohne Home Assistant), `wifi: reboot_timeout: 15min`; `api.custom_services` entfällt.
 - Sprachbereit wird das Gerät bei WLAN-Verbindung (Skript `va_ready`), nicht erst, wenn Home Assistant verbunden ist. Die LEDs zeigen „keine Verbindung“, wenn Assist fehlt; Home Assistant spielt dafür keine Rolle.
 - `on_repeated_failure` schreibt ins Log und zeigt die Fehler-LED.
+- `on_ring`: Assist klingelt Timer und Wecker per `{"type":"ring"}` (optional mit `url` einer Tondatei: FLAC, MP3, WAV). Ohne `url` spielt der eingebaute Ton, mit `url` die Datei in Schleife; läuft 3 s nach dem Start keine Wiedergabe, klingelt der eingebaute Ton. LEDs, „Stop“ und 15 min wie bisher, auch ohne Home Assistant.
 - Umbenannt: `voice_assistant_phase` → `va_phase`, `control_leds_voice_assistant_*` → `control_leds_va_*`.
 - Unverändert: Hardware, Mikrofon- und Lautsprecherweg, Aktivierungswörter, Stummschalter, Lautstärke, Wecker.
 
@@ -42,6 +43,10 @@ IP-Adresse statt Hostname. Nicht in die YAML des Geräts, nicht ins Repo.
 6. Die Antwort löst keine neue Runde aus (sonst `barge_in: false` und Echounterdrückung prüfen).
 7. Home Assistant 20 min getrennt: kein Neustart des Geräts.
 8. „Setz Milch auf die Einkaufsliste“ landet ohne Rückfrage in MyPantry.
+9. „Timer 1 Minute“ klingelt nach einer Minute, „Stop“ beendet es.
+10. Klingeln funktioniert auch bei getrenntem Home Assistant.
+11. Eigener Ton je Format (FLAC, MP3, WAV) wird in Schleife gespielt.
+12. Ton nicht erreichbar bzw. Datei defekt: nach 3 s klingelt der eingebaute Ton.
 
 ## Fehlerbilder
 | Zeichen | Ursache | Abhilfe |
