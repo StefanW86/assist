@@ -500,6 +500,23 @@ describe("Werkzeuge auf dem Geräte-Weg", () => {
     expect(startSession(s2).instructions).not.toContain("Einkaufsliste");
   });
 
+  it("Gesprächsende übergibt je Runde den summierten Token-Verbrauch des Backends", async () => {
+    const env = await setup();
+    const dev = await env.device();
+    const s = await wakeStarted(env, dev);
+    const backendDone = (input: number, cached: number, output: number) =>
+      s.emit({ type: "response.event", event: { type: "response.completed", response: { usage: { input_tokens: input, input_tokens_details: { cached_tokens: cached }, output_tokens: output } } } });
+    say(s, "Ist die Haustür zu?");
+    s.emit({ type: "session.delegation.created" });
+    backendDone(6687, 0, 161);
+    backendDone(9104, 9016, 20);
+    say(s, "Danke");
+    await delay(100);
+    dev.send("stop");
+    await vi.waitFor(() => expect(env.records).toHaveLength(1));
+    expect(env.records[0].rounds.map((r) => r.backend)).toEqual([{ requests: 2, input: 15791, cached: 9016, output: 181 }, undefined]);
+  });
+
   it("Gesprächsende übergibt je Runde Nutzer- und Assistenten-Text und je Werkzeugaufruf Name und Dauer", async () => {
     const env = await setup();
     const dev = await env.device();
