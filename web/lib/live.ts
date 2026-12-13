@@ -177,7 +177,12 @@ export async function connectLive(ev: LiveEvents): Promise<{ close(reason: EndRe
       close(reason) {
         if (closed) return;
         endReason = reason;
-        if (reason === "hidden") report(true); // nicht auf session.closed warten
+        if (reason === "hidden") {
+          // nicht auf session.closed warten; laufende Äußerungen vorher abschließen (Assistent zuerst: seine Runde ist die letzte)
+          assistant.end();
+          user.end();
+          report(true);
+        }
         if (dc.readyState !== "open") return teardown();
         setTimeout(teardown, 2000); // max. 2 s auf session.closed warten; teardown ist idempotent
         send({ type: SESSION_CLOSE });
