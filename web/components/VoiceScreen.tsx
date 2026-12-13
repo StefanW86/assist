@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { postJson, UnauthorizedError } from "@/lib/api";
 import { connectLive } from "@/lib/live";
 import { createSessionGuard } from "@/lib/sessionGuard";
+import { createStopDetector } from "../../server/stopWords.ts";
 import { acquire, release } from "@/lib/wakeLock";
 
 type Live = Awaited<ReturnType<typeof connectLive>>;
@@ -28,7 +29,11 @@ export function VoiceScreen({ onUnauthorized }: { onUnauthorized: () => void }) 
   const [number, setNumber] = useState("");
 
   const session = useRef(0);
+  // Stopp-Wort beendet wie der Knopf; die Funktion wird je Render erneuert, der Zeitgeber bleibt.
+  const stopNow = useRef(() => {});
+  const stopWord = useRef(createStopDetector(() => stopNow.current()));
   const cleanup = () => {
+    stopWord.current.cancel();
     guard.current?.stop();
     void audioCtx.current?.close();
     audioCtx.current = null;
@@ -45,11 +50,14 @@ export function VoiceScreen({ onUnauthorized }: { onUnauthorized: () => void }) 
     setStatus("idle");
   };
 
+  const stop = () => {
+    live.current?.close("user"); // kein Auto-Reconnect: danach bleibt es bei „Bereit“
+    reset();
+  };
+  stopNow.current = stop;
+
   async function toggle() {
-    if (live.current) {
-      live.current.close("user"); // kein Auto-Reconnect: danach bleibt es bei „Bereit“
-      return reset();
-    }
+    if (live.current) return stop();
     // iOS: AudioContext nur innerhalb der Klick-Geste anlegen, also vor dem ersten await
     cleanup();
     // iOS knackt durchgehend, wenn der Kontext nicht mit WebRTC (48 kHz) laeuft oder mit kleinen Puffern unterlaeuft
@@ -67,8 +75,9 @@ export function VoiceScreen({ onUnauthorized }: { onUnauthorized: () => void }) 
     try {
       const l = await connectLive({
         onState: (s) => mine() && (s === "closed" ? reset() : setStatus(s)),
-        onUserText: (t) => {
+        onUserText: (t, final) => {
           if (!mine()) return;
+          if (!final) stopWord.current.text(t);
           guard.current?.activity();
           setUser(t);
           setAssistant("");

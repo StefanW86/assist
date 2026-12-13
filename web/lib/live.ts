@@ -121,16 +121,10 @@ export async function connectLive(ev: LiveEvents): Promise<{ close(reason: EndRe
     };
     const delegation = createDelegationHandler(
       send,
-      async (name, args) => {
-        const t0 = Date.now();
-        try {
-          return await afterTranscript(toolPath(name)!, args);
-        } finally {
-          round().tools.push({ name, ms: Date.now() - t0 });
-        }
-      },
+      (name, args) => afterTranscript(toolPath(name)!, args),
       ev.onWorking,
       (req) => afterTranscript<ApprovalResult>("/api/mcp/approval", req),
+      (name, ms) => round().tools.push({ name, ms }),
     );
 
     dc.onmessage = (m) => {

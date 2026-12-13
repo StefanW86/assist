@@ -56,6 +56,15 @@ test.describe("Kostenschutz im Browser", () => {
     await expect.poll(async () => (await conversations(page, "hidden")).length).toBeGreaterThan(0);
   });
 
+  test("Stopp-Wort beendet das Gespräch sofort", async ({ page }) => {
+    await start(page, 60);
+    const before = (await conversations(page, "user")).length;
+    await page.evaluate(() => (window as any).__live.emit({ type: "session.input_transcript.delta", delta: "Okay, danke." }));
+    await expect(page.getByText("Bereit")).toBeVisible({ timeout: 3000 });
+    expect(await page.evaluate(() => (window as any).__live.sent.some((e: any) => e.type === "session.close"))).toBe(true);
+    await expect.poll(async () => (await conversations(page, "user")).length).toBe(before + 1);
+  });
+
   test("Verbergen schließt laufende Transkripte ab: die letzte Runde ist vollständig", async ({ page }) => {
     const marker = Math.random().toString(36).slice(2, 8);
     await start(page, 60);
