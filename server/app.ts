@@ -27,12 +27,18 @@ export type AppDeps = {
 };
 
 const BROWSER_MAX_S = 600;
+const BODY_LIMIT = 64 * 1024;
+// 50 Runden × (2 × 2000 Zeichen, bis 3 Byte je Zeichen, + bis zu 50 Werkzeuge) laut Schema
+const CONVERSATION_BODY_LIMIT = 4 * 1024 * 1024;
+const limit = (maxSize: number) => bodyLimit({ maxSize, onError: (c) => c.body(null, 413) });
+const defaultLimit = limit(BODY_LIMIT);
+const conversationLimit = limit(CONVERSATION_BODY_LIMIT);
 
 export function createApp(deps: AppDeps): Hono {
   const now = deps.now ?? Date.now;
   const tools = deps.tools ?? createTools({ ha: deps.ha, config: deps.config, settings: deps.settings, store: new ConfirmationStore(now) });
   const app = new Hono();
-  app.use("/api/*", bodyLimit({ maxSize: 64 * 1024, onError: (c) => c.body(null, 413) }));
+  app.use("/api/*", (c, next) => (c.req.path === "/api/conversations" ? conversationLimit : defaultLimit)(c, next));
   app.use("/api/*", requireAuth(deps.config, now, ["/api/login", "/api/me", "/api/logout"]));
   app.route("/api", authRoutes(deps.config, now));
   app.post("/api/session", async (c) => {
