@@ -27,7 +27,16 @@ export const createDevice = (name: string) => postJson<{ device: DeviceView; tok
 export const renewDeviceToken = (id: number) => postJson<{ token: string }>(`/api/settings/devices/${id}/token`, {});
 export const setDeviceEnabled = ({ id, name }: DeviceView, enabled: boolean) => putJson<DeviceView>(`/api/settings/devices/${id}`, { name, enabled });
 export const renameDevice = ({ id, enabled }: DeviceView, name: string) => putJson<DeviceView>(`/api/settings/devices/${id}`, { name, enabled });
+export const setDeviceMediaPlayer = ({ id, name, enabled }: DeviceView, mediaPlayer: string) =>
+  putJson<DeviceView>(`/api/settings/devices/${id}`, { name, enabled, mediaPlayer });
 export const deleteDevice = (id: number) => deleteJson(`/api/settings/devices/${id}`);
+
+export const favoritesSummary = (count: number) => (count === 0 ? "Keine Favoriten" : `${count} ${count === 1 ? "Favorit" : "Favoriten"}`);
+
+export type FavoriteInput = Pick<RadioFavoriteView, "name" | "url">;
+export const createFavorite = (input: FavoriteInput) => postJson<RadioFavoriteView>("/api/settings/radio/favorites", input);
+export const updateFavorite = (id: number, input: FavoriteInput) => putJson<RadioFavoriteView>(`/api/settings/radio/favorites/${id}`, input);
+export const deleteFavorite = (id: number) => deleteJson(`/api/settings/radio/favorites/${id}`);
 
 /** Die Adresse für secrets.yaml; ohne Geräte-Port nur das Token. */
 export const deviceAddress = (endpoint: string | null, token: string) => (endpoint ? `${endpoint}?token=${token}` : token);
