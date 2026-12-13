@@ -14,7 +14,20 @@ export type ServerView = {
 export const SAVE_FAILED = "Speichern fehlgeschlagen – bitte erneut versuchen";
 export const PROMPT_MAX = 4000;
 
-export const loadSettings = () => getJson<{ prompt: string; servers: ServerView[] }>("/api/settings");
+export type LiveSettings = { model: "gpt-live-1.1" | "gpt-live-1"; followUpS: number; sessionMaxS: number; browserIdleS: number };
+export type DeviceView = { id: number; name: string; enabled: boolean; createdAt: string };
+export type SettingsData = { prompt: string; servers: ServerView[]; live: LiveSettings; devices: DeviceView[]; deviceEndpoint: string | null };
+
+export const loadSettings = () => getJson<SettingsData>("/api/settings");
+export const saveLive = (live: LiveSettings) => putJson<void>("/api/settings/live", live);
+
+export const createDevice = (name: string) => postJson<{ device: DeviceView; token: string }>("/api/settings/devices", { name });
+export const renewDeviceToken = (id: number) => postJson<{ token: string }>(`/api/settings/devices/${id}/token`, {});
+export const setDeviceEnabled = ({ id, name }: DeviceView, enabled: boolean) => putJson<DeviceView>(`/api/settings/devices/${id}`, { name, enabled });
+export const deleteDevice = (id: number) => deleteJson(`/api/settings/devices/${id}`);
+
+/** Die Adresse für secrets.yaml; ohne Geräte-Port nur das Token. */
+export const deviceAddress = (endpoint: string | null, token: string) => (endpoint ? `${endpoint}?token=${token}` : token);
 export const savePrompt = (prompt: string) => putJson<void>("/api/settings/prompt", { prompt });
 
 /** Ohne `token` behält der Server den gespeicherten Token. */
