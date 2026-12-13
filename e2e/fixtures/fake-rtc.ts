@@ -1,14 +1,22 @@
 import type { Page } from "@playwright/test";
 
-/** Ersetzt Mikrofon und RTCPeerConnection: Datenkanal öffnet sich, sendet session.started, liefert einen Remote-Ton (live.speak), beantwortet session.close mit session.closed (7 s). */
-export async function installFakeRtc(page: Page): Promise<void> {
+/** Ersetzt das Mikrofon durch einen synthetischen Ton (der Docker-Browser hat keins und übernimmt keine Fake-Media-Schalter). */
+export async function installFakeMic(page: Page): Promise<void> {
   await page.addInitScript(() => {
-    navigator.mediaDevices.getUserMedia = async () => {
+    // Am Prototyp statt an navigator.mediaDevices: WebKit legt das Objekt nach einer Speicherbereinigung neu an, ein eigenes Feld ginge verloren
+    MediaDevices.prototype.getUserMedia = async () => {
       const ctx = new AudioContext();
       const dest = ctx.createMediaStreamDestination();
       ctx.createOscillator().connect(dest);
       return dest.stream;
     };
+  });
+}
+
+/** Ersetzt Mikrofon und RTCPeerConnection: Datenkanal öffnet sich, sendet session.started, liefert einen Remote-Ton (live.speak), beantwortet session.close mit session.closed (7 s). */
+export async function installFakeRtc(page: Page): Promise<void> {
+  await installFakeMic(page);
+  await page.addInitScript(() => {
     const live = { sent: [] as any[], emit: (_event: object) => {}, speak: (_on: boolean) => {} };
     (window as any).__live = live;
     class FakePeerConnection {
