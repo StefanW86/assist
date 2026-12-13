@@ -19,6 +19,7 @@ Assist soll beim Kochen helfen: mehrere Timer und Wecker per Sprache, die am ReS
 9. Als Nutzer möchte ich in der Web-App alle Timer und Wecker aller Geräte sehen (Restzeit bzw. nächster Termin, Zustand) und sie dort anlegen, ändern, löschen sowie wiederkehrende Wecker aus- und einschalten.
 10. Als Nutzer möchte ich in der Web-App je Gerät sehen, ob und welcher Sender läuft, einen Favoriten per Klick starten, stoppen und die Lautstärke ändern.
 11. Als Betreiber möchte ich die Einstellungen nach Bereichen gegliedert sehen statt als eine lange Liste, damit ich schneller finde, was ich suche.
+12. Als Betreiber möchte ich eigene Tondateien hochladen und je einen Klingelton für Timer und für Wecker wählen.
 
 ## Goals
 - Klingeln ohne GPT-Live-Sitzung und ohne Home Assistant.
@@ -26,7 +27,7 @@ Assist soll beim Kochen helfen: mehrere Timer und Wecker per Sprache, die am ReS
 - Mehrere Geräte von Anfang an im Datenmodell und in den Werkzeugen.
 
 ## Non-goals
-- Schlummern; Ansage des Timer-Namens; unterschiedliche Klingeltöne.
+- Schlummern; Ansage des Timer-Namens; eigener Ton je einzelnem Eintrag oder je Gerät.
 - Nachklingeln oder Benachrichtigung, wenn das Gerät beim Ablauf nicht verbunden ist.
 - Klingeln in der Web-App.
 - Radio auf fremden Media Playern (Sonos usw.).
@@ -78,7 +79,9 @@ Assist soll beim Kochen helfen: mehrere Timer und Wecker per Sprache, die am ReS
 11. **Plattform UI:** Die neue Ansicht nur für Desktop (zweimal so entschieden); die umgebauten Einstellungen für Desktop und iPhone.
 12. **Ansicht in der Web-App, voll bedienbar** (nachträglich ergänzt, Stefan: „alle Timer/Wecker und Co sichtbar“): alle Timer und Wecker aller Geräte mit Name, Gerät, laufender Restzeit bzw. nächstem Termin und Zustand (läuft, geklingelt, verpasst, aus); anlegen und ändern per Formular (Dauer bzw. Uhrzeit, Wochentage, Gerät, Name), löschen, wiederkehrende Wecker aus/an.
 13. **Radio in der Ansicht:** je Gerät Zustand und Sender, Favorit per Klick starten, Stopp, Lautstärke. Favoritenpflege bleibt in den Einstellungen; freie Sendersuche nur per Sprache.
-14. **Einstellungen nach Bereichen** (nachträglich ergänzt, Stefan: „aktuell eine lange Liste links, mach das übersichtlicher“): Assistent, MCP-Server, Sprache und Live, Geräte, Radio, System. Desktop: Bereichsnavigation links, rechts nur der gewählte Bereich. iPhone zieht mit: Bereichsliste, ein Tap öffnet den Bereich als eigene Seite mit Zurück-Pfeil; die bestehenden iPhone-Tests der Einstellungen werden angepasst. Inhalte der bestehenden Bereiche bleiben unverändert.
+14. **Einstellungen nach Bereichen** (nachträglich ergänzt, Stefan: „aktuell eine lange Liste links, mach das übersichtlicher“): Assistent, MCP-Server, Sprache und Live, Geräte, Radio, Klingeltöne, System. Desktop: Bereichsnavigation links, rechts nur der gewählte Bereich. iPhone zieht mit: Bereichsliste, ein Tap öffnet den Bereich als eigene Seite mit Zurück-Pfeil; die bestehenden iPhone-Tests der Einstellungen werden angepasst. Inhalte der bestehenden Bereiche bleiben unverändert.
+15. **Eigene Klingeltöne** (nachträglich ergänzt, Stefans Wahl gegen die Empfehlung „feste Töne in der Firmware“): In den Einstellungen Tondateien hochladen und je eine für Timer und für Wecker wählen; Vorgabe ist der eingebaute Ton. Das Gerät lädt die Datei beim Klingeln per HTTP von Assist; gelingt das nicht, klingelt der eingebaute Ton. Sechs Bereiche werden damit sieben (Klingeltöne).
+16. **Sendersuche nur Deutschland**; ausländische Sender über Favoriten. **Fork:** die Firmware-Änderung wird direkt nach `main` des Forks gemergt.
 
 ## Glossary
 - **Timer:** läuft eine Dauer ab und klingelt einmal.
