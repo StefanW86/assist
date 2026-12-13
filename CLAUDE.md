@@ -1,6 +1,6 @@
 # Assist
 
-Sprachassistent: React/Vite (`web/`), Hono-Server (`server/`, Node 26), OpenAI Live, MCP. Entwicklung nur in `~/dev/assist`; `~/assist` ist der Prod-Checkout (Deploy per Push auf `main`: CI → `swdhomelab/deploy`, beobachten mit `gh run list -R swdhomelab/deploy`).
+Sprachassistent: React/Vite (`web/`), Hono-Server (`server/`, Node 26), OpenAI Live, MCP. Entwicklung nur in `~/dev/assist`; `~/assist` ist der Prod-Checkout (Deploy per Push auf `main`, nicht bei reinen Änderungen an `docs/`, `CLAUDE.md`, `README.md`: CI → `swdhomelab/deploy`, beobachten mit `gh run list -R swdhomelab/deploy`).
 
 | Zweck | Befehl |
 |---|---|
