@@ -209,14 +209,16 @@ describe("createConversations", () => {
       const env = await setup();
       const dev = await env.device();
       const s = await wakeStarted(env, dev);
-      s.speak(1500);
+      s.speak(1000);
       await vi.waitFor(() => expect(dev.lastPhase()?.phase).toBe("speaking"));
       await delay(200);
       if (trigger === "interrupt vom Gerät") dev.send("interrupt");
       else s.emit({ type: "session.input_transcript.delta", delta: "halt" });
       await vi.waitFor(() => expect(dev.texts().at(-1)).toEqual({ type: "interrupt", reason: "barge_in", turn_id: 1 }));
       const interruptIdx = dev.msgs.length - 1;
-      await delay(1300 + 600); // Rest der lauten Ausgabe + Stille
+      // Rest der lauten Ausgabe (≤ 800 ms) + Stille (600 ms) = 1400 ms; die Wartezeit liegt ≥ 200 ms hinter dem Ende des
+      // Verwerfens und ≥ 250 ms vor dem Leerlauf-Timer (IDLE_MS = 2000 ab Unterbrechung)
+      await delay(1700);
       expect(dev.msgs.slice(interruptIdx + 1).filter((m) => m.audio)).toHaveLength(0);
       const phases = await answer(dev, s);
       expect(phases.map((p) => p.phase)).toEqual(["speaking", "listening"]);
