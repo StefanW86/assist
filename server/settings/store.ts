@@ -14,7 +14,8 @@ export type ServerView = {
   enabled: boolean;
   hasToken: boolean;
 };
-export type Device = { id: number; name: string; enabled: boolean; createdAt: string };
+export type Device = { id: number; name: string; enabled: boolean; mediaPlayer: string | null; createdAt: string };
+export type RadioFavorite = { id: number; name: string; url: string };
 export type SettingsStore = ReturnType<typeof openSettingsStore>;
 
 const SCHEMA = `
@@ -27,8 +28,11 @@ CREATE TABLE IF NOT EXISTS mcp_servers (
   enabled INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS devices (
   id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE COLLATE NOCASE,
-  token_enc TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL);`;
-const DEVICE_VIEW = "SELECT id, name, enabled, created_at AS createdAt FROM devices";
+  token_enc TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL, media_player TEXT);
+CREATE TABLE IF NOT EXISTS radio_favorites (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE COLLATE NOCASE, url TEXT NOT NULL, created_at TEXT NOT NULL);`;
+const DEVICE_VIEW = "SELECT id, name, enabled, media_player AS mediaPlayer, created_at AS createdAt FROM devices";
+const FAVORITE_VIEW = "SELECT id, name, url FROM radio_favorites";
 const LIVE_KEYS: Record<keyof LiveSettings, string> = {
   model: "live_model",
   backendModel: "live_backend_model",
@@ -52,6 +56,7 @@ export function openSettingsStore(file: string, keyHex: string, backendModelFall
   mkdirSync(dirname(file), { recursive: true });
   const db = new DatabaseSync(file);
   db.exec(SCHEMA);
+  if (!db.prepare("PRAGMA table_info(devices)").all().some((c) => c.name === "media_player")) db.exec("ALTER TABLE devices ADD COLUMN media_player TEXT");
 
   const encrypt = (plain: string) => {
     const iv = randomBytes(12);
@@ -75,6 +80,7 @@ export function openSettingsStore(file: string, keyHex: string, backendModelFall
     const row = db.prepare(`${DEVICE_VIEW} WHERE id = ?`).get(id);
     return row ? toDevice(row) : null;
   };
+  const getFavorite = (id: number) => (db.prepare(`${FAVORITE_VIEW} WHERE id = ?`).get(id) as RadioFavorite | undefined) ?? null;
   const newToken = () => randomBytes(32).toString("base64url");
   const setting = (key: string) => db.prepare("SELECT value FROM settings WHERE key = ?").get(key)?.value as string | undefined;
   const putSetting = (key: string, value: string) =>
@@ -113,8 +119,15 @@ export function openSettingsStore(file: string, keyHex: string, backendModelFall
       const token = newToken();
       return db.prepare("UPDATE devices SET token_enc = ? WHERE id = ?").run(encrypt(token), id).changes > 0 ? token : null;
     },
-    updateDevice: (id: number, d: { name: string; enabled: boolean }): Device | null => {
-      db.prepare("UPDATE devices SET name = ?, enabled = ? WHERE id = ?").run(d.name, d.enabled ? 1 : 0, id);
+    /** `mediaPlayer` undefined = unverändert, null = keiner. */
+    updateDevice: (id: number, d: { name: string; enabled: boolean; mediaPlayer?: string | null }): Device | null => {
+      db.prepare("UPDATE devices SET name = ?, enabled = ?, media_player = CASE WHEN ? THEN media_player ELSE ? END WHERE id = ?").run(
+        d.name,
+        d.enabled ? 1 : 0,
+        d.mediaPlayer === undefined ? 1 : 0,
+        d.mediaPlayer ?? null,
+        id,
+      );
       return getDevice(id);
     },
     deleteDevice: (id: number) => db.prepare("DELETE FROM devices WHERE id = ?").run(id).changes > 0,
@@ -127,6 +140,16 @@ export function openSettingsStore(file: string, keyHex: string, backendModelFall
       }
       return found === null ? null : getDevice(found);
     },
+    listFavorites: (): RadioFavorite[] => db.prepare(`${FAVORITE_VIEW} ORDER BY name`).all() as RadioFavorite[],
+    createFavorite: (f: { name: string; url: string }): RadioFavorite => {
+      const { lastInsertRowid } = db.prepare("INSERT INTO radio_favorites (name, url, created_at) VALUES (?, ?, ?)").run(f.name, f.url, new Date().toISOString());
+      return getFavorite(Number(lastInsertRowid))!;
+    },
+    updateFavorite: (id: number, f: { name: string; url: string }): RadioFavorite | null => {
+      db.prepare("UPDATE radio_favorites SET name = ?, url = ? WHERE id = ?").run(f.name, f.url, id);
+      return getFavorite(id);
+    },
+    deleteFavorite: (id: number) => db.prepare("DELETE FROM radio_favorites WHERE id = ?").run(id).changes > 0,
     listServers: () => db.prepare(`${VIEW} ORDER BY name`).all().map(toView),
     createServer: (s: ServerData): ServerView => {
       const now = new Date().toISOString();

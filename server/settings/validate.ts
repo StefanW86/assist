@@ -127,3 +127,17 @@ export function validateDeviceName(name: unknown, otherNames: string[]): string 
   if (!n || n.length > 40) return "Bitte einen Namen angeben (höchstens 40 Zeichen).";
   return otherNames.some((o) => o.toLowerCase() === n.toLowerCase()) ? "Es gibt schon ein Gerät mit diesem Namen." : null;
 }
+
+export const MEDIA_PLAYER_ERROR = "Format: media_player.name";
+export const isMediaPlayer = (v: unknown): v is string => typeof v === "string" && /^media_player\.[a-z0-9_]+$/.test(v);
+
+export function validateFavorite(input: unknown, otherNames: string[]): { ok: true; value: { name: string; url: string } } | { ok: false; errors: FieldErrors } {
+  const b = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
+  const name = typeof b.name === "string" ? b.name.trim() : "";
+  const url = typeof b.url === "string" ? b.url.trim() : "";
+  const errors: FieldErrors = {};
+  if (!name || name.length > 40) errors.name = "Bitte einen Namen angeben (höchstens 40 Zeichen).";
+  else if (otherNames.some((n) => n.toLowerCase() === name.toLowerCase())) errors.name = "Es gibt schon einen Favoriten mit diesem Namen.";
+  if (!/^https?:\/\//.test(url) || url.length > 500) errors.url = "Adresse muss mit http:// oder https:// beginnen.";
+  return Object.keys(errors).length ? { ok: false, errors } : { ok: true, value: { name, url } };
+}
