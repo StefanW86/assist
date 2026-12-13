@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { openSettingsStore } from "../settings/store.ts";
-import { openScheduleStore, type Input } from "./store.ts";
+import { openScheduleStore, type Input, type ScheduleStore } from "./store.ts";
 
 const T0 = Date.parse("2026-12-13T17:00:00.000Z"); // 13.12.2026 18:00 Berlin
 const MIN = 60_000;
@@ -39,7 +39,7 @@ const sql = () => {
 };
 const timer = (durationS: unknown, extra: Partial<Input> = {}) => ({ kind: "timer", deviceId, durationS, ...extra }) as Input;
 const alarm = (extra: Record<string, unknown>) => ({ kind: "alarm", deviceId, time: "06:30", ...extra }) as Input;
-const added = (s: ReturnType<typeof open>, input: Input) => {
+const added = (s: ScheduleStore, input: Input) => {
   const r = s.add(input);
   if (!("entry" in r)) throw new Error(JSON.stringify(r.errors));
   return r.entry;
@@ -70,16 +70,16 @@ describe("Timer", () => {
 
 describe("Feldfehler", () => {
   it.each([
-    [alarm({ time: "25:00" }), { time: "Bitte eine Uhrzeit angeben." }],
-    [alarm({ weekdays: [0] }), { weekdays: "Ungültige Wochentage." }],
-    [alarm({ weekdays: [8] }), { weekdays: "Ungültige Wochentage." }],
-    [timer(60, { name: "x".repeat(41) }), { name: "Höchstens 40 Zeichen." }],
-    [timer(60, { deviceId: 999 }), { deviceId: "Gerät nicht gefunden." }],
-    [alarm({ date: "2026-12-12" }), { date: "Der Zeitpunkt liegt in der Vergangenheit." }],
-    [alarm({ date: "2026-02-30" }), { date: "Ungültiges Datum." }],
-  ])("%o → %o", (input, errors) => {
+    [() => alarm({ time: "25:00" }), { time: "Bitte eine Uhrzeit angeben." }],
+    [() => alarm({ weekdays: [0] }), { weekdays: "Ungültige Wochentage." }],
+    [() => alarm({ weekdays: [8] }), { weekdays: "Ungültige Wochentage." }],
+    [() => timer(60, { name: "x".repeat(41) }), { name: "Höchstens 40 Zeichen." }],
+    [() => timer(60, { deviceId: 999 }), { deviceId: "Gerät nicht gefunden." }],
+    [() => alarm({ date: "2026-12-12" }), { date: "Der Zeitpunkt liegt in der Vergangenheit." }],
+    [() => alarm({ date: "2026-02-30" }), { date: "Ungültiges Datum." }],
+  ])("%s → %o", (input, errors) => {
     const s = open();
-    expect(s.add(input)).toEqual({ errors });
+    expect(s.add(input())).toEqual({ errors });
     expect(s.list()).toEqual([]);
   });
 
@@ -173,7 +173,7 @@ describe("Gerät", () => {
 
 describe("Persistenz und onChange", () => {
   it("schließen und neu öffnen → Einträge samt dueAt unverändert", () => {
-    const s = open();
+    const s = openScheduleStore(file, () => clock); // closed here, not in afterEach
     added(s, timer(480));
     added(s, alarm({ weekdays: [6, 7] }));
     const before = s.list();
