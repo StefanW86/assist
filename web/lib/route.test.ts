@@ -4,6 +4,7 @@ import { parseHash } from "./route.ts";
 describe("parseHash", () => {
   it.each([
     ["#settings", { view: "settings" }],
+    ["#test", { view: "test" }],
     ["#settings/server/12", { view: "server", id: 12 }],
     ["#settings/server/new", { view: "server", id: "new" }],
     ["#foo", { view: "voice" }],

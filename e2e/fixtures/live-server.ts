@@ -1,4 +1,4 @@
-import type { IncomingMessage } from "node:http";
+import { createServer, type IncomingMessage } from "node:http";
 import type { AddressInfo } from "node:net";
 import { WebSocketServer, type WebSocket } from "ws";
 
@@ -90,14 +90,15 @@ function createSession(ws: WebSocket, options: FakeSessionOptions): FakeSession 
 export async function startFakeLive(port = 0): Promise<FakeLive> {
   const sessions: FakeSession[] = [];
   const options: FakeSessionOptions = { startDelayMs: 0, failStart: null, ignoreClose: false };
+  // Gewöhnliche HTTP-Anfragen beantwortet der Server mit 200, damit Playwright ihn als bereit erkennt.
+  const http = createServer((_req, res) => res.end("ok"));
   const wss = new WebSocketServer({
-    port,
-    host: "127.0.0.1",
+    server: http,
     verifyClient: ({ req }: { req: IncomingMessage }) => req.headers.authorization === `Bearer ${FAKE_LIVE_KEY}`,
   });
   wss.on("connection", (ws) => sessions.push(createSession(ws, { ...options })));
-  await new Promise<void>((resolve) => wss.once("listening", resolve));
-  const { port: actual } = wss.address() as AddressInfo;
+  await new Promise<void>((resolve) => http.listen(port, "127.0.0.1", resolve));
+  const { port: actual } = http.address() as AddressInfo;
   return {
     url: `ws://127.0.0.1:${actual}/v1/live/sessions`,
     sessions,
@@ -105,7 +106,7 @@ export async function startFakeLive(port = 0): Promise<FakeLive> {
     close: () =>
       new Promise((resolve) => {
         for (const ws of wss.clients) ws.terminate();
-        wss.close(() => resolve());
+        wss.close(() => http.close(() => resolve()));
       }),
   };
 }
