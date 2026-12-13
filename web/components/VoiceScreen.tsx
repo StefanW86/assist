@@ -147,7 +147,7 @@ export function VoiceScreen({ onUnauthorized }: { onUnauthorized: () => void }) 
         </p>
       )}
       <div className="mt-[14vh]">
-        <Waveform mode={working ? "working" : active ? "user" : "idle"} micStream={streams.mic} remoteStream={streams.remote} audio={streams.audio} />
+        <Waveform mode={working ? "working" : active ? "user" : "idle"} micStream={streams.mic} remoteStream={streams.remote} audio={streams.audio} onSpeaking={(on) => guard.current?.setSpeaking(on)} />
       </div>
       <div className="mt-6 min-h-0 flex-1 overflow-hidden">
         <Subtitles user={user} assistant={assistant} />
