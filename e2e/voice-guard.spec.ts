@@ -36,6 +36,16 @@ test.describe("Kostenschutz im Browser", () => {
     await expect(page.getByText("Bereit")).toBeVisible();
   });
 
+  test("Hörbare Tonausgabe hält die Sitzung offen, danach gilt der Leerlauf", async ({ page }) => {
+    test.setTimeout(40_000);
+    await start(page, 5);
+    await page.evaluate(() => (window as any).__live.speak(true));
+    await page.waitForTimeout(8000);
+    await expect(page.getByText("Hört zu")).toBeVisible();
+    await page.evaluate(() => (window as any).__live.speak(false));
+    await expect(page.getByText("Gespräch wegen Inaktivität beendet")).toBeVisible({ timeout: 12_000 });
+  });
+
   test("Verbergen der Seite schließt die Sitzung", async ({ page }) => {
     await start(page, 60);
     await page.evaluate(() => {

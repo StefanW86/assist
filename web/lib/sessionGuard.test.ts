@@ -39,6 +39,30 @@ describe("createSessionGuard", () => {
     expect(onExpire).toHaveBeenCalledWith("idle");
   });
 
+  it("während setSpeaking(true) feuert nichts, nach dem Ende gilt die volle Frist", () => {
+    const { onExpire, guard } = make();
+    guard.setSpeaking(true);
+    vi.advanceTimersByTime(5000);
+    expect(onExpire).not.toHaveBeenCalled();
+    guard.setSpeaking(false);
+    vi.advanceTimersByTime(999);
+    expect(onExpire).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(onExpire).toHaveBeenCalledExactlyOnceWith("idle");
+  });
+
+  it("Sprechen und Delegation halten die Frist unabhängig voneinander an", () => {
+    const { onExpire, guard } = make();
+    guard.setSpeaking(true);
+    guard.setWorking(true);
+    guard.setSpeaking(false);
+    vi.advanceTimersByTime(5000);
+    expect(onExpire).not.toHaveBeenCalled();
+    guard.setWorking(false);
+    vi.advanceTimersByTime(1000);
+    expect(onExpire).toHaveBeenCalledWith("idle");
+  });
+
   it("meldet limit nach maxMs trotz Aktivität", () => {
     const { onExpire, guard } = make(1000, 5000);
     for (let i = 0; i < 5; i++) {
