@@ -26,6 +26,8 @@ export type AppDeps = {
   conversations?: DeviceActivity;
 };
 
+const BROWSER_MAX_S = 600;
+
 export function createApp(deps: AppDeps): Hono {
   const now = deps.now ?? Date.now;
   const tools = deps.tools ?? createTools({ ha: deps.ha, config: deps.config, settings: deps.settings, store: new ConfirmationStore(now) });
@@ -39,7 +41,7 @@ export function createApp(deps: AppDeps): Hono {
     const loaded = await tools.loadSession();
     try {
       const { id, sdp } = await deps.live.create(sessionFromSettings(deps.config, deps.settings, loaded), body.sdp);
-      return c.json({ sdp, id, unreachable: loaded.unreachable });
+      return c.json({ sdp, id, unreachable: loaded.unreachable, limits: { idleS: deps.settings.getLive().browserIdleS, maxS: BROWSER_MAX_S } });
     } catch (e) {
       // only the status: upstream messages may echo (masked) key material
       console.error("live session create failed", (e as { status?: number })?.status ?? "");

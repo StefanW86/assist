@@ -41,12 +41,12 @@ describe("createSessionGuard", () => {
 
   it("meldet limit nach maxMs trotz Aktivität", () => {
     const { onExpire, guard } = make(1000, 5000);
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 5; i++) {
       vi.advanceTimersByTime(900);
       guard.activity();
     }
     expect(onExpire).not.toHaveBeenCalled();
-    vi.advanceTimersByTime(1400);
+    vi.advanceTimersByTime(500);
     expect(onExpire).toHaveBeenCalledExactlyOnceWith("limit");
   });
 
