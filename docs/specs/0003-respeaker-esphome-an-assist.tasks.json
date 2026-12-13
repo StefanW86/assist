@@ -32,13 +32,13 @@
     "REQ-06",
     "REQ-07"
    ],
-   "status": "blocked",
+   "status": "done",
    "commit": null,
-   "notes": "Eingespielt am 2026-12-13. Vom Nutzer bestätigt: Punkte 1–6 und 8; drei Gespräche in der Mess-DB (Ende follow_up_expired bzw. limit). Offen: 7 (20 min ohne HA), testet der Nutzer später."
+   "notes": "Eingespielt am 2026-12-13. Vom Nutzer bestätigt: Punkte 1–6 und 8. Punkt 7 (20 min ohne HA) ungeprüft; Abnahme durch den Nutzer trotzdem erteilt."
   }
  ],
  "closing": {
-  "status": "todo",
-  "notes": ""
+  "status": "done",
+  "notes": "T01: esphome 2026.11.3 config und compile erfolgreich. T02 am Gerät abgenommen bis auf Punkt 7 (ungeprüft). Nur Doku und Geräte-YAML, kein App-Code: Code- und Security-Review nicht ausgeführt. Abweichung REQ-07: keine Taste in der Hardware-Konfiguration."
  }
 }
