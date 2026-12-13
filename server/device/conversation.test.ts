@@ -490,4 +490,45 @@ describe("Werkzeuge auf dem Geräte-Weg", () => {
     expect(ms).toBeGreaterThanOrEqual(300);
     expect(ms).toBeLessThan(1000);
   });
+
+  describe("firstAudioMs bei Ton vor Transkript (feste Uhr)", () => {
+    const loudMic = () => Buffer.from(new Int16Array(320).fill(5000).buffer);
+    async function clocked() {
+      const clock = { t: 1000 };
+      const env = await setup({ now: () => clock.t });
+      const dev = await env.device();
+      const s = await wakeStarted(env, dev);
+      const turn = async (micAt: number, audioAt: number, text: string, reply: string) => {
+        clock.t = micAt;
+        dev.ws.send(loudMic());
+        await delay(50);
+        clock.t = audioAt;
+        s.speak(300);
+        await vi.waitFor(() => expect(dev.lastPhase()?.phase).toBe("speaking"), { timeout: 2000 });
+        // Uhr läuft erst weiter, wenn die Antwort begonnen hat; danach beendet die Stille sie.
+        await vi.waitFor(() => (clock.t += 100, expect(isFollowUp(dev.lastPhase())).toBe(true)), { timeout: 3000, interval: 10 });
+        say(s, text);
+        s.emit({ type: "session.output_transcript.delta", delta: reply });
+        await delay(50);
+      };
+      return { env, dev, turn };
+    }
+
+    it("erste Runde: Ton vor Transkript → 700 ms in dieser Runde", async () => {
+      const { env, dev, turn } = await clocked();
+      await turn(1000, 1700, "Hallo", "Hi");
+      dev.send("stop");
+      await vi.waitFor(() => expect(env.records).toHaveLength(1));
+      expect(env.records[0].rounds.map((r) => r.firstAudioMs)).toEqual([700]);
+    });
+
+    it("Folgerunde: Ton vor Transkript → Vorrunde bleibt 700, neue Runde 400 ms", async () => {
+      const { env, dev, turn } = await clocked();
+      await turn(1000, 1700, "Hallo", "Hi");
+      await turn(5000, 5400, "Danke", "Gern");
+      dev.send("stop");
+      await vi.waitFor(() => expect(env.records).toHaveLength(1));
+      expect(env.records[0].rounds.map((r) => [r.user, r.firstAudioMs])).toEqual([["Hallo", 700], ["Danke", 400]]);
+    });
+  });
 });
