@@ -98,7 +98,7 @@ export function createDelegationHandler(
     const hosted = hostedCallName(item);
     if (hosted && inner.type === OUTPUT_ITEM_ADDED) hostedSince.set(item.id, now());
     if (hosted && inner.type === OUTPUT_ITEM_DONE && hostedSince.has(item.id)) {
-      onCall(hosted, now() - hostedSince.get(item.id)!);
+      onCall(hosted.slice(0, 200), now() - hostedSince.get(item.id)!); // Grenze der Mess-Route
       hostedSince.delete(item.id);
     }
     if (inner?.type !== OUTPUT_ITEM_DONE || (item?.type !== "function_call" && item?.type !== "mcp_approval_request")) return;
