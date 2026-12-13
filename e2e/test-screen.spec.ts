@@ -109,3 +109,12 @@ test("Seite scrollt nicht seitlich", async ({ page }, info) => {
   const { scrollWidth, clientWidth } = await page.evaluate(() => ({ scrollWidth: document.documentElement.scrollWidth, clientWidth: document.documentElement.clientWidth }));
   expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
 });
+
+test("Ohne Messwerte zeigen die Kennzahlen „–“, nie 0 ms", async ({ page }) => {
+  const none = { mean: null, p95: null }; // so liefert der Server leere Kennzahlen
+  const round = { user: "Hallo", assistant: "Hi", firstAudioMs: null, tools: [] };
+  await mockTest(page, { conversations: [conversation({ setupMs: null, rounds: [round] })], stats: { ...stats, setupMs: none, firstAudioMs: none }, devices: [] });
+  await openTestPage(page);
+  await expect(page.getByTestId("stat-setup")).toHaveText("–");
+  await expect(page.getByTestId("stat-first-audio")).toHaveText("–");
+});
