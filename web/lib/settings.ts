@@ -24,6 +24,7 @@ export const saveLive = (live: LiveSettings) => putJson<void>("/api/settings/liv
 export const createDevice = (name: string) => postJson<{ device: DeviceView; token: string }>("/api/settings/devices", { name });
 export const renewDeviceToken = (id: number) => postJson<{ token: string }>(`/api/settings/devices/${id}/token`, {});
 export const setDeviceEnabled = ({ id, name }: DeviceView, enabled: boolean) => putJson<DeviceView>(`/api/settings/devices/${id}`, { name, enabled });
+export const renameDevice = ({ id, enabled }: DeviceView, name: string) => putJson<DeviceView>(`/api/settings/devices/${id}`, { name, enabled });
 export const deleteDevice = (id: number) => deleteJson(`/api/settings/devices/${id}`);
 
 /** Die Adresse für secrets.yaml; ohne Geräte-Port nur das Token. */

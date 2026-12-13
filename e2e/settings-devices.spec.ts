@@ -112,7 +112,7 @@ test("Gerät umbenennen: Fehler am Feld, Abbrechen, Speichern; Bedienelemente �
     expect((await rename.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await rename.click();
     const field = page.getByLabel(`Neuer Name für ${device.name}`);
-    const save = page.getByRole("button", { name: "Speichern" });
+    const save = page.getByRole("list").getByRole("button", { name: "Speichern" });
     const cancel = page.getByRole("button", { name: "Abbrechen" });
     for (const el of [field, save, cancel]) expect((await el.boundingBox())!.height).toBeGreaterThanOrEqual(44);
 

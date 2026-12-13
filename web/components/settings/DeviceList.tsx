@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { UnauthorizedError, ValidationError } from "@/lib/api";
-import { createDevice, deleteDevice, type DeviceView, renewDeviceToken, SAVE_FAILED, setDeviceEnabled } from "@/lib/settings";
+import { createDevice, deleteDevice, type DeviceView, renameDevice, renewDeviceToken, SAVE_FAILED, setDeviceEnabled } from "@/lib/settings";
 import { cn } from "@/lib/utils";
 
 type Pending = { kind: "renew" | "delete"; device: DeviceView };
@@ -18,6 +18,7 @@ export function DeviceList({ initial, endpoint, onUnauthorized }: { initial: Dev
   const [name, setName] = useState("");
   const [nameError, setNameError] = useState<string>();
   const [failed, setFailed] = useState(false);
+  const [renaming, setRenaming] = useState<{ id: number; name: string; error?: string }>();
   const [pending, setPending] = useState<Pending>();
   const [shown, setShown] = useState<{ name: string; token: string }>();
 
@@ -55,6 +56,18 @@ export function DeviceList({ initial, endpoint, onUnauthorized }: { initial: Dev
     if (!(await attempt(() => setDeviceEnabled(device, enabled)))) patch(device.enabled);
   }
 
+  async function rename(device: DeviceView, name: string) {
+    try {
+      const updated = await renameDevice(device, name);
+      setDevices((d) => d.map((x) => (x.id === device.id ? updated : x)));
+      setRenaming(undefined);
+    } catch (e) {
+      if (e instanceof UnauthorizedError) onUnauthorized();
+      else if (e instanceof ValidationError) setRenaming({ id: device.id, name, error: e.errors.name });
+      else setFailed(true);
+    }
+  }
+
   async function confirm({ kind, device }: Pending) {
     if (kind === "delete") {
       if (await attempt(() => deleteDevice(device.id))) setDevices((d) => d.filter((x) => x.id !== device.id));
@@ -80,11 +93,44 @@ export function DeviceList({ initial, endpoint, onUnauthorized }: { initial: Dev
         <ul className="space-y-2">
           {devices.map((d) => (
             <li key={d.id} className={cn("space-y-2 rounded-lg border bg-secondary p-4", !d.enabled && "opacity-60")}>
-              <div className="flex items-center justify-between gap-2">
-                <span className="truncate font-medium">{d.name}</span>
-                <Switch aria-label={`${d.name} aktiv`} checked={d.enabled} onCheckedChange={(on) => toggle(d, on)} />
-              </div>
+              {renaming?.id === d.id ? (
+                <form
+                  className="space-y-2"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    rename(d, renaming.name);
+                  }}
+                >
+                  <Field id={`rename-${d.id}`} label={`Neuer Name für ${d.name}`} error={renaming.error}>
+                    <Input
+                      id={`rename-${d.id}`}
+                      className="h-11"
+                      autoComplete="off"
+                      autoFocus
+                      aria-invalid={!!renaming.error}
+                      value={renaming.name}
+                      onChange={(e) => setRenaming({ id: d.id, name: e.target.value })}
+                    />
+                  </Field>
+                  <div className="flex gap-2">
+                    <Button type="submit" variant="outline" className="h-11 flex-1">
+                      Speichern
+                    </Button>
+                    <Button type="button" variant="outline" className="h-11 flex-1" onClick={() => setRenaming(undefined)}>
+                      Abbrechen
+                    </Button>
+                  </div>
+                </form>
+              ) : (
+                <div className="flex items-center justify-between gap-2">
+                  <span className="truncate font-medium">{d.name}</span>
+                  <Switch aria-label={`${d.name} aktiv`} checked={d.enabled} onCheckedChange={(on) => toggle(d, on)} />
+                </div>
+              )}
               <div className="flex gap-2">
+                <Button variant="outline" className="h-11 flex-1" aria-label={`${d.name} umbenennen`} onClick={() => setRenaming({ id: d.id, name: d.name })}>
+                  Umbenennen
+                </Button>
                 <Button variant="outline" className="h-11 flex-1" aria-label={`Token neu für ${d.name}`} onClick={() => setPending({ kind: "renew", device: d })}>
                   Token neu
                 </Button>
