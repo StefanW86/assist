@@ -75,6 +75,12 @@ describe("buildSessionConfig mit Zusatz und Diensten", () => {
     expect(s.instructions).toContain("Delegiere an das Backend, wenn der Nutzer etwas aus diesen Diensten wissen oder ändern möchte.");
     expect(s.delegation.responses.instructions).toContain('Antwortet ein Werkzeug mit status "confirmation_required"');
   });
+
+  it("hält das Backend davon ab, Inhalte der Dienste in Home Assistant zu suchen", () => {
+    const s = buildSessionConfig(config, { model: "gpt-live-1", promptAddition: "", servers: [pantry] }) as any;
+    expect(s.delegation.responses.instructions).toContain("Nur für Geräte und Zustände im Haus");
+    expect(s.delegation.responses.instructions).toContain("nutze direkt dessen Werkzeuge und suche nicht mit ha_search");
+  });
 });
 
 describe("buildSessionConfig mit Sprach-Zusatz", () => {

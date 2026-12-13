@@ -4,6 +4,7 @@ import { sessionFromSettings } from "../live.ts";
 import { type LiveEnd, openLiveSession } from "../live-ws.ts";
 import { SPEAKER_HINT } from "../prompt.ts";
 import type { SettingsStore } from "../settings/store.ts";
+import { createStopDetector } from "../stopWords.ts";
 import type { Tools } from "../tools.ts";
 import type { Round } from "../measure/store.ts";
 import { createUpsampler, rms } from "./audio.ts";
@@ -111,6 +112,7 @@ export function createConversations({
     function end(r: EndReason) {
       if (closing) return closing;
       reason = r;
+      stopWord.cancel();
       clearTimeout(idleTimer);
       clearTimeout(limitTimer);
       setPhase("idle");
@@ -165,8 +167,12 @@ export function createConversations({
       }
     }
 
+    const stopWord = createStopDetector(() => {
+      if (speaking) link.send(interrupt("stopped", turnId()));
+      void end("stop");
+    });
     const user = createTranscript(INPUT_TRANSCRIPT_DELTA, [OUTPUT_TRANSCRIPT_DELTA, DELEGATION_CREATED, SESSION_CLOSED], (text, final) => {
-      if (!final) return;
+      if (!final) return stopWord.text(text);
       tools.addUtterance(text);
       addRound(text);
     });
@@ -180,10 +186,7 @@ export function createConversations({
       (msg) => !reason && live.send(msg),
       async (name, args) => {
         user.end();
-        const t0 = now();
-        const result = await tools.callTool(name, args as Record<string, unknown>);
-        round().tools.push({ name, ms: now() - t0 });
-        return result;
+        return tools.callTool(name, args as Record<string, unknown>);
       },
       // Der Handler kennt offene Aufrufe und ausstehende response.create; ein response.completed allein beendet nichts.
       (active) => {
@@ -195,6 +198,8 @@ export function createConversations({
         user.end();
         return tools.approve(req);
       },
+      (name, ms) => round().tools.push({ name, ms }),
+      now,
     );
 
     function onEvent(raw: unknown) {
@@ -228,6 +233,7 @@ export function createConversations({
 
     function finished(liveEnd: LiveEnd) {
       clearTimeout(idleTimer);
+      stopWord.cancel();
       clearTimeout(limitTimer);
       watchdog.delete(watched);
       open.delete(self);

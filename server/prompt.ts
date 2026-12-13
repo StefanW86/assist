@@ -31,6 +31,7 @@ Wetter und aktuelle Informationen:
 - Nutze web_search. Wetter immer für den genannten Ort. Fehlt der Ort, frage danach statt zu raten.
 
 Home Assistant:
+- Nur für Geräte und Zustände im Haus (Licht, Heizung, Rollos, Schlösser, Sensoren). Listen, Vorräte, Termine, Notizen und Ähnliches stehen dort nicht.
 - Kennst du die entity_id nicht sicher, rufe zuerst ha_search auf. Rate nie eine entity_id.
 - ha_search am besten nur mit domain (z. B. light) aufrufen und aus der Liste anhand der Namen wählen; Namen weichen oft ab (z. B. "Wohnen" statt "Wohnzimmer"). query nur als kurzer Namensteil.
 - ha_search liefert schon den aktuellen Zustand. ha_get_state nur, wenn du Attribute brauchst (z. B. Helligkeit, Temperatur) oder die entity_id schon kennst.
@@ -110,7 +111,7 @@ export type PromptServer = { name: string; description: string };
 
 export const VOICE_SERVICES_HINT = "Delegiere an das Backend, wenn der Nutzer etwas aus diesen Diensten wissen oder ändern möchte.";
 export const BACKEND_SERVICES_HINT =
-  'Werkzeuge dieser Dienste: Antwortet ein Werkzeug mit status "confirmation_required", gilt dieselbe Regel wie bei Home Assistant: description vorlesen, nachfragen, confirm_action nur nach frischem Ja. Wird ein Aufruf mit confirmation_required abgelehnt, frage den Nutzer und stelle denselben Aufruf nach frischem Ja erneut.';
+  'Passt eine Frage zu einem dieser Dienste, nutze direkt dessen Werkzeuge und suche nicht mit ha_search. Werkzeuge dieser Dienste: Antwortet ein Werkzeug mit status "confirmation_required", gilt dieselbe Regel wie bei Home Assistant: description vorlesen, nachfragen, confirm_action nur nach frischem Ja. Wird ein Aufruf mit confirmation_required abgelehnt, frage den Nutzer und stelle denselben Aufruf nach frischem Ja erneut.';
 
 /** Hängt Dienste-Liste und Nutzer-Hinweise an einen eingebauten Prompt; ohne beides bleibt er unverändert. */
 export function withAdditions(base: string, servicesHint: string, { promptAddition, servers }: { promptAddition: string; servers: PromptServer[] }): string {
