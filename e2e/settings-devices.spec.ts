@@ -100,3 +100,45 @@ test("Switch speichert, Löschen fragt nach; Bedienelemente ≥ 44 px", async ({
     await deleteDevice(page, device.id);
   }
 });
+
+test("Gerät umbenennen: Fehler am Feld, Abbrechen, Speichern; Bedienelemente ≥ 44 px", async ({ page }) => {
+  const { device } = await createDevice(page);
+  const other = await createDevice(page);
+  const newName = rand();
+  const apiDevice = async () => ((await (await page.request.get("/api/settings")).json()) as { devices: { id: number; name: string; enabled: boolean }[] }).devices.find((d) => d.id === device.id);
+  try {
+    await page.getByRole("button", { name: "Einstellungen" }).click();
+    const rename = page.getByRole("button", { name: `${device.name} umbenennen` });
+    expect((await rename.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await rename.click();
+    const field = page.getByLabel(`Neuer Name für ${device.name}`);
+    const save = page.getByRole("button", { name: "Speichern" });
+    const cancel = page.getByRole("button", { name: "Abbrechen" });
+    for (const el of [field, save, cancel]) expect((await el.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+
+    await field.fill("");
+    await save.click();
+    await expect(page.getByText(/höchstens 40 Zeichen/)).toBeVisible();
+    await field.fill("x".repeat(41));
+    await save.click();
+    await expect(page.getByText(/höchstens 40 Zeichen/)).toBeVisible();
+    await field.fill(other.device.name);
+    await save.click();
+    await expect(page.getByText("Es gibt schon ein Gerät mit diesem Namen.")).toBeVisible();
+    expect((await apiDevice())?.name).toBe(device.name);
+
+    await cancel.click();
+    await expect(field).toHaveCount(0);
+    await expect(page.getByText(device.name)).toBeVisible();
+
+    await page.getByRole("button", { name: `${device.name} umbenennen` }).click();
+    await field.fill(newName);
+    await save.click();
+    await expect(page.getByText(newName)).toBeVisible();
+    await expect(field).toHaveCount(0);
+    expect(await apiDevice()).toMatchObject({ name: newName, enabled: true });
+  } finally {
+    await deleteDevice(page, device.id);
+    await deleteDevice(page, other.device.id);
+  }
+});
