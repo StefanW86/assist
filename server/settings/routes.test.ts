@@ -82,6 +82,8 @@ describe("Settings-API", () => {
       live: b.store.getLive(),
       devices: [], radioFavorites: [],
       deviceEndpoint: null,
+      ringSounds: [],
+      ringTones: { timer: null, alarm: null },
     });
     expect(readFileSync(b.file).includes(Buffer.from("geheim"))).toBe(false);
     expect(b.store.getServerSecret(created.id)).toBe("geheim");
