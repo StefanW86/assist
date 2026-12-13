@@ -13,7 +13,7 @@ const base: Config = {
   liveBackendModel: "m",
   port: 8080,
   settingsKey: "ab".repeat(32),
-  dataDir: "./data",
+  dataDir: "./data", liveWsUrl: "wss://live.test/sessions",
 };
 
 const STATES: Record<string, unknown> = {

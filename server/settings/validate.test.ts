@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { validatePrompt, validateServer } from "./validate.ts";
+import { validateLive, validatePrompt, validateServer } from "./validate.ts";
 
 const ok = {
   name: "Pantry",
@@ -70,5 +70,19 @@ describe("validatePrompt", () => {
   it("höchstens 4000 Zeichen", () => {
     expect(validatePrompt("x".repeat(4000))).toBeNull();
     expect(validatePrompt("x".repeat(4001))).toBe("Höchstens 4000 Zeichen.");
+  });
+});
+
+describe("validateLive", () => {
+  const live = { model: "gpt-live-1.1", followUpS: 6, sessionMaxS: 120, browserIdleS: 20 };
+  it("akzeptiert Grenzwerte", () => {
+    expect(validateLive({ model: "gpt-live-1", followUpS: 2, sessionMaxS: 600, browserIdleS: 5 })).toEqual({ ok: true, value: { model: "gpt-live-1", followUpS: 2, sessionMaxS: 600, browserIdleS: 5 } });
+    expect(validateLive({ ...live, followUpS: 30, sessionMaxS: 30, browserIdleS: 300 }).ok).toBe(true);
+  });
+  it("lehnt Werte außerhalb, Kommazahlen und Texte ab", () => {
+    for (const bad of [{ followUpS: 31 }, { sessionMaxS: 29 }, { browserIdleS: 301 }, { followUpS: 2.5 }, { followUpS: "6" }, { model: "gpt-live-2" }]) {
+      const r = validateLive({ ...live, ...bad });
+      expect(r.ok).toBe(false);
+    }
   });
 });

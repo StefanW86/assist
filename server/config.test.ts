@@ -40,6 +40,15 @@ describe("loadConfig", () => {
     expect(c.settingsKey).toBe(base.SETTINGS_KEY);
   });
 
+  it("Geräte-Endpunkt: ohne Variablen leer, sonst aus DEVICE_PORT/DEVICE_BIND; liveWsUrl mit Standard", () => {
+    const c = loadConfig(base);
+    expect(c.devicePort).toBeUndefined();
+    expect(c.deviceBind).toBeUndefined();
+    expect(c.liveWsUrl).toBe("wss://api.openai.com/v1/live/sessions");
+    const d = loadConfig({ ...base, DEVICE_PORT: "8099", DEVICE_BIND: "0.0.0.0", OPENAI_LIVE_WS_URL: "ws://127.0.0.1:1/x" });
+    expect([d.devicePort, d.deviceBind, d.liveWsUrl]).toEqual([8099, "0.0.0.0", "ws://127.0.0.1:1/x"]);
+  });
+
   it("parst Listen", () => {
     const c = loadConfig({ ...base, HA_CONFIRM_ENTITIES: " switch.garage , lock.x", HA_ENTITY_ALLOWLIST: "" });
     expect(c.haConfirmEntities).toEqual(["switch.garage", "lock.x"]);

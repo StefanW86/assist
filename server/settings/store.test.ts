@@ -1,0 +1,70 @@
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { openSettingsStore, type SettingsStore } from "./store.ts";
+
+const KEY = "ab".repeat(32);
+const dirs: string[] = [];
+const stores: SettingsStore[] = [];
+afterEach(() => {
+  stores.splice(0).forEach((s) => s.close());
+  dirs.splice(0).forEach((d) => rmSync(d, { recursive: true, force: true }));
+});
+function open() {
+  const dir = mkdtempSync(join(tmpdir(), "assist-store-"));
+  dirs.push(dir);
+  const file = join(dir, "assist.db");
+  const store = openSettingsStore(file, KEY);
+  stores.push(store);
+  return { store, file };
+}
+
+describe("Geräte", () => {
+  it("findDeviceByToken: richtiges, erneuertes, gesperrtes, gelöschtes und falsches Token", () => {
+    const { store } = open();
+    const { device, token } = store.createDevice("Küche");
+    expect(store.findDeviceByToken(token)?.id).toBe(device.id);
+    expect(store.findDeviceByToken(token + "x")).toBeNull();
+
+    const renewed = store.renewDeviceToken(device.id)!;
+    expect(store.findDeviceByToken(token)).toBeNull();
+    expect(store.findDeviceByToken(renewed)?.id).toBe(device.id);
+
+    store.updateDevice(device.id, { name: "Küche", enabled: false });
+    expect(store.findDeviceByToken(renewed)).toBeNull();
+    store.updateDevice(device.id, { name: "Küche", enabled: true });
+    expect(store.findDeviceByToken(renewed)?.id).toBe(device.id);
+
+    expect(store.deleteDevice(device.id)).toBe(true);
+    expect(store.findDeviceByToken(renewed)).toBeNull();
+    expect(store.renewDeviceToken(device.id)).toBeNull();
+  });
+
+  it("Token hat 32 Zufallsbytes (base64url) und liegt nicht im Klartext in der DB-Datei", () => {
+    const { store, file } = open();
+    const { token } = store.createDevice("Bad");
+    expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    store.close();
+    stores.splice(0);
+    expect(readFileSync(file).includes(token)).toBe(false);
+  });
+
+  it("listDevices ohne Token; updateDevice liefert das Gerät bzw. null", () => {
+    const { store } = open();
+    const { device } = store.createDevice("Bad");
+    expect(store.listDevices()).toEqual([{ id: device.id, name: "Bad", enabled: true, createdAt: expect.any(String) }]);
+    expect(store.updateDevice(device.id, { name: "Flur", enabled: false })).toEqual({ ...device, name: "Flur", enabled: false });
+    expect(store.updateDevice(99, { name: "x", enabled: true })).toBeNull();
+  });
+});
+
+describe("Live-Einstellungen", () => {
+  it("Standardwerte, dann gesetzte Werte", () => {
+    const { store } = open();
+    expect(store.getLive()).toEqual({ model: "gpt-live-1.1", followUpS: 6, sessionMaxS: 120, browserIdleS: 20 });
+    const v = { model: "gpt-live-1", followUpS: 3, sessionMaxS: 60, browserIdleS: 10 };
+    store.setLive(v);
+    expect(store.getLive()).toEqual(v);
+  });
+});

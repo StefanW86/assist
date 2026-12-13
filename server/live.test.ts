@@ -18,14 +18,14 @@ const config: Config = {
   liveBackendModel: "backend-model-x",
   port: 8080,
   settingsKey: "ab".repeat(32),
-  dataDir: "./data",
+  dataDir: "./data", liveWsUrl: "wss://live.test/sessions",
 };
 
 describe("buildSessionConfig", () => {
-  const s = buildSessionConfig(config, { promptAddition: "", servers: [] }) as any;
+  const s = buildSessionConfig(config, { model: "gpt-live-1.1", promptAddition: "", servers: [] }) as any;
 
-  it("nutzt gpt-live-1 mit Responses-Delegation und Backend-Modell aus der Config", () => {
-    expect(s.model).toBe("gpt-live-1");
+  it("nutzt das übergebene Modell mit Responses-Delegation und Backend-Modell aus der Config", () => {
+    expect(s.model).toBe("gpt-live-1.1");
     expect(typeof s.instructions).toBe("string");
     expect(s.delegation.type).toBe("responses");
     expect(s.delegation.responses.model).toBe("backend-model-x");
@@ -55,19 +55,19 @@ describe("buildSessionConfig mit Zusatz und Diensten", () => {
   const pantry = { name: "MyPantry", description: "Einkaufslisten, Vorrat, Rezepte" };
 
   it("ohne Zusatz und Server sind die Prompts unveraendert", () => {
-    const s = buildSessionConfig(config, { promptAddition: "  ", servers: [] }) as any;
+    const s = buildSessionConfig(config, { model: "gpt-live-1", promptAddition: "  ", servers: [] }) as any;
     expect(s.instructions).toBe(VOICE_PROMPT);
     expect(s.delegation.responses.instructions).toBe(BACKEND_PROMPT);
   });
 
   it("haengt den getrimmten Zusatz ans Ende beider Prompts", () => {
-    const s = buildSessionConfig(config, { promptAddition: " Ich heiße Stefan.\n", servers: [] }) as any;
+    const s = buildSessionConfig(config, { model: "gpt-live-1", promptAddition: " Ich heiße Stefan.\n", servers: [] }) as any;
     expect(s.instructions).toBe(`${VOICE_PROMPT}\n\n# Hinweise des Nutzers\nIch heiße Stefan.`);
     expect(s.delegation.responses.instructions).toBe(`${BACKEND_PROMPT}\n\n# Hinweise des Nutzers\nIch heiße Stefan.`);
   });
 
   it("listet Dienste vor den Hinweisen des Nutzers", () => {
-    const s = buildSessionConfig(config, { promptAddition: "Hallo", servers: [pantry] }) as any;
+    const s = buildSessionConfig(config, { model: "gpt-live-1", promptAddition: "Hallo", servers: [pantry] }) as any;
     for (const text of [s.instructions, s.delegation.responses.instructions]) {
       expect(text).toContain("# Weitere Dienste\n- MyPantry: Einkaufslisten, Vorrat, Rezepte");
       expect(text.indexOf("# Weitere Dienste")).toBeLessThan(text.indexOf("# Hinweise des Nutzers"));
@@ -80,7 +80,7 @@ describe("buildSessionConfig mit Zusatz und Diensten", () => {
 describe("buildSessionConfig mit Direkt-Servern", () => {
   const direct = { id: 5, name: "Pantry", url: "https://pantry.example/mcp", description: "Vorrat", mode: "direct", confirm: "writes", token: "t" } as const;
   const mcpTools = (servers: object[]) =>
-    (buildSessionConfig(config, { promptAddition: "", servers: servers as any }) as any).delegation.responses.tools.filter((t: any) => t.type === "mcp");
+    (buildSessionConfig(config, { model: "gpt-live-1", promptAddition: "", servers: servers as any }) as any).delegation.responses.tools.filter((t: any) => t.type === "mcp");
 
   it("bildet einen Direkt-Server mit Token und writes ab", () => {
     expect(mcpTools([direct])).toEqual([
