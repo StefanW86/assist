@@ -56,7 +56,7 @@ docker image inspect $(docker compose images -q assist)   # keine Secrets in Env
 
 ### Automatisches Deployment
 
-`.github/workflows/ci.yml` läuft bei jedem Push auf `main`: Typecheck und Unit-Tests auf GitHub, danach ein `repository_dispatch` an `swdhomelab/deploy` (Secret `DEPLOY_DISPATCH_TOKEN`). Der Org-Runner führt dort `deploy.sh` aus: `git reset --hard` auf den Commit in `/home/stefan/assist`, `docker compose build --pull assist`, `docker compose up -d`. `.env` und das Volume `assist-data` bleiben unangetastet. Deploys beobachten: `gh run list -R swdhomelab/deploy`.
+`.github/workflows/ci.yml` läuft bei jedem Push auf `main` (außer wenn nur `docs/`, `CLAUDE.md` oder `README.md` geändert wurden): Typecheck und Unit-Tests auf GitHub, danach ein `repository_dispatch` an `swdhomelab/deploy` (Secret `DEPLOY_DISPATCH_TOKEN`). Der Org-Runner führt dort `deploy.sh` aus: `git reset --hard` auf den Commit in `/home/stefan/assist`, `docker compose build --pull assist`, `docker compose up -d`. `.env` und das Volume `assist-data` bleiben unangetastet. Deploys beobachten: `gh run list -R swdhomelab/deploy`.
 
 ### Vorschau auf dem iPhone
 

@@ -3,6 +3,11 @@ name: CI
 on:
   push:
     branches: [main]
+    # reine Doku-Änderungen: weder Tests noch Deploy
+    paths-ignore:
+      - "docs/**"
+      - "CLAUDE.md"
+      - "README.md"
 
 jobs:
   test:
