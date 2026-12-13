@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { createApp } from "./app.ts";
 import type { Config } from "./config.ts";
 import { ConfirmationStore } from "./ha/guard.ts";
 import { openSettingsStore } from "./settings/store.ts";
@@ -77,5 +78,15 @@ describe("createTools", () => {
     tools.addUtterance("ja");
     expect(tools.approve(req)).toEqual({ approve: true });
     expect(tools.approve({ ...req, server_label: "m999" })).toEqual({ approve: false, reason: "unknown_server" });
+  });
+});
+
+describe("Schutz der Routen", () => {
+  it("verlangt Login für alle Werkzeug-Routen", async () => {
+    const app = createApp({ config, live: undefined as never, ha: { callTool: async () => null }, settings: openSettingsStore(":memory:", config.settingsKey) });
+    for (const path of ["/api/tools/ha_search", "/api/mcp/tools/m1_x", "/api/mcp/approval", "/api/transcript"]) {
+      const res = await app.request(path, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+      expect(res.status, path).toBe(401);
+    }
   });
 });

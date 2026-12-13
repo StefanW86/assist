@@ -1,6 +1,5 @@
-import { Hono } from "hono";
 import type { ConfirmationStore, PendingAction } from "../ha/guard.ts";
-import { type Tool, toolHandler } from "../ha/routes.ts";
+import type { Tool } from "../ha/routes.ts";
 import type { ServerView, SettingsStore } from "../settings/store.ts";
 import { createMcpClient, type McpClient, type McpTool } from "./client.ts";
 
@@ -18,7 +17,7 @@ function needsConfirmation(s: ServerView, t: McpTool): boolean {
 
 type Entry = { updatedAt: string; client: McpClient; tools?: McpTool[] };
 
-/** Tools of proxy-mode MCP servers: loaded at session start, called via POST /api/mcp/tools/m<id>_<tool>. */
+/** Tools of proxy-mode MCP servers: loaded at session start, called as function m<id>_<tool>. */
 export function createMcpProxy(settings: SettingsStore, store: ConfirmationStore) {
   const cache = new Map<number, Entry>(); // per server id; a changed updated_at means new url/token
 
@@ -79,5 +78,5 @@ export function createMcpProxy(settings: SettingsStore, store: ConfirmationStore
     };
   }
 
-  return { loadSession, routes: new Hono().post("/mcp/tools/:name", toolHandler(lookup)) };
+  return { loadSession, lookup };
 }
