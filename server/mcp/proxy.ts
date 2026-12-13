@@ -48,15 +48,18 @@ export function createMcpProxy(settings: SettingsStore, store: ConfirmationStore
     }
     const enabled = all.filter((s) => s.enabled);
     const lists = await Promise.all(enabled.map((s) => (s.mode === "proxy" ? listTools(s).catch(() => null) : [])));
-    const tools = enabled.flatMap((s, i) =>
-      (lists[i] ?? []).flatMap((t) => {
+    // Nachladbar (tool_search): Je Anfrage geht nur die Server-Beschreibung mit, das Schema erst nach der Suche.
+    const spaces = enabled.flatMap((s, i) => {
+      const fns = (lists[i] ?? []).flatMap((t) => {
         if (!usable(s, t)) {
           console.warn(`MCP-Tool ausgelassen (Name ungültig oder zu lang): ${s.name} / ${t.name}`);
           return [];
         }
-        return [{ type: "function", strict: false, name: fnName(s, t.name), description: t.description, parameters: t.inputSchema }];
-      }),
-    );
+        return [{ type: "function", strict: false, name: fnName(s, t.name), description: t.description, parameters: t.inputSchema, defer_loading: true }];
+      });
+      return fns.length ? [{ type: "namespace", name: `m${s.id}`, description: `${s.name}: ${s.description}`, tools: fns }] : [];
+    });
+    const tools: object[] = spaces.length ? [{ type: "tool_search" }, ...spaces] : [];
     return {
       servers: enabled.filter((_, i) => lists[i]),
       tools,

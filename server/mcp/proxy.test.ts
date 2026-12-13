@@ -71,7 +71,7 @@ async function setup() {
   };
   const mcp = (name: string, args: unknown = {}) => post(`/api/mcp/tools/${encodeURIComponent(name)}`, args);
   const session = () => post("/api/session", { sdp: "offer" });
-  const fns = (s: any) => s.delegation.responses.tools.filter((x: any) => x.type === "function");
+  const fns = (s: any) => s.delegation.responses.tools.flatMap((x: any) => (x.type === "namespace" ? x.tools : x.type === "function" ? [x] : []));
   return { settings, pantry, pantryData, sessions, haCalls, post, mcp, session, fns, advance: (ms: number) => (t += ms) };
 }
 
@@ -85,6 +85,28 @@ describe("Proxy-Tools in der Session", () => {
     const add = tools.find((x: any) => x.name === `${p}artikel_hinzufuegen`);
     expect(add).toMatchObject({ type: "function", strict: false, description: "Artikel hinzufügen" });
     expect(add.parameters).toMatchObject({ type: "object", properties: { name: { type: "string" } }, required: ["name"] });
+  });
+
+  it("schickt Proxy-Tools nachladbar: ein Namespace je Server, darin defer_loading, dazu tool_search", async () => {
+    const s = await setup();
+    await s.session();
+    const tools = s.sessions[0].delegation.responses.tools;
+    expect(tools.filter((x: any) => x.type === "tool_search")).toEqual([{ type: "tool_search" }]);
+    const spaces = tools.filter((x: any) => x.type === "namespace");
+    expect(spaces).toHaveLength(1);
+    expect(spaces[0]).toMatchObject({ name: `m${s.pantry.id}`, description: `${s.pantryData.name}: ${s.pantryData.description}` });
+    expect(spaces[0].tools).toHaveLength(3);
+    expect(spaces[0].tools.every((x: any) => x.defer_loading === true)).toBe(true);
+    expect(tools.some((x: any) => x.type === "function" && x.name.startsWith(`m${s.pantry.id}_`))).toBe(false);
+  });
+
+  it("ohne Proxy-Tools kein tool_search und kein Namespace", async () => {
+    const s = await setup();
+    s.settings.updateServer(s.pantry.id, { ...s.pantryData, enabled: false });
+    await s.session();
+    const types = s.sessions[0].delegation.responses.tools.map((x: any) => x.type);
+    expect(types).not.toContain("tool_search");
+    expect(types).not.toContain("namespace");
   });
 
   it("ueberspringt einen nicht erreichbaren Server schnell", async () => {

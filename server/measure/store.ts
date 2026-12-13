@@ -1,6 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import type { BackendUsage } from "../delegation.ts";
 
 /** US dollars per billed minute of GPT Live. */
 export const USD_PER_MINUTE = 0.05;
@@ -8,7 +9,7 @@ const KEEP = 500;
 const STATS_WINDOW = 20;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-export type Round = { user: string; assistant: string; firstAudioMs: number | null; tools: { name: string; ms: number }[] };
+export type Round = { user: string; assistant: string; firstAudioMs: number | null; tools: { name: string; ms: number }[]; backend?: BackendUsage };
 export type NewConversation = {
   source: "device" | "browser";
   deviceName: string | null;
