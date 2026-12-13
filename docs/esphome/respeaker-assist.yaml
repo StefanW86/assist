@@ -1381,7 +1381,7 @@ external_components:
       - decimator
     refresh: 1d
   # WebSocket-Client für Assist, fester Commit
-  - source: github://StefanW86/pipecat-homeassistant@c4e2db535fd7cd94daa2c43336847f7de9db539c
+  - source: github://StefanW86/pipecat-homeassistant@12687382ee4daf0bfa8d307d901b38aaac66cf8d
     components: [va_pipecat]
 
 respeaker_xvf3800:
