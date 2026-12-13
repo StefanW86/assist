@@ -1,6 +1,6 @@
 # 0003 – Spec: ReSpeaker XVF3800 mit ESPHome direkt an Assist
 
-- **Status:** Ready · **Datum:** 2026-12-13
+- **Status:** Done · **Datum:** 2026-12-13
 - **Quelle:** [Plan 0003](../plans/0003-respeaker-esphome-an-assist.md) · **Fortschritt:** [tasks.json](0003-respeaker-esphome-an-assist.tasks.json)
 - **Größe:** klein (2 Aufgaben, keine App-Schicht) → eine Session
 - **Umsetzung:** Skill `stefan:implement`, Branch `feature/0003-respeaker-esphome-an-assist` von `main`. Voraussetzung: Spec 0002 ist in Prod.
