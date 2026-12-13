@@ -46,7 +46,7 @@ export function createApp(deps: AppDeps): Hono {
     if (typeof body?.sdp !== "string" || !body.sdp) return c.json({ error: "invalid_sdp" }, 400);
     const loaded = await tools.loadSession();
     try {
-      const { id, sdp } = await deps.live.create(sessionFromSettings(deps.config, deps.settings, loaded), body.sdp);
+      const { id, sdp } = await deps.live.create(sessionFromSettings(deps.settings, loaded), body.sdp);
       return c.json({ sdp, id, unreachable: loaded.unreachable, limits: { idleS: deps.settings.getLive().browserIdleS, maxS: BROWSER_MAX_S } });
     } catch (e) {
       // only the status: upstream messages may echo (masked) key material

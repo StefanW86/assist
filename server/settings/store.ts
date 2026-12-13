@@ -2,7 +2,7 @@ import { createCipheriv, createDecipheriv, createHash, randomBytes, timingSafeEq
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { LIVE_DEFAULTS, type Confirm, type LiveSettings, type Mode, type ServerData } from "./validate.ts";
+import { isBackendModel, LIVE_DEFAULTS, type Confirm, type LiveSettings, type Mode, type ServerData } from "./validate.ts";
 
 export type ServerView = {
   id: number;
@@ -29,12 +29,24 @@ CREATE TABLE IF NOT EXISTS devices (
   id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE COLLATE NOCASE,
   token_enc TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL);`;
 const DEVICE_VIEW = "SELECT id, name, enabled, created_at AS createdAt FROM devices";
-const LIVE_KEYS = { model: "live_model", followUpS: "follow_up_s", sessionMaxS: "session_max_s", browserIdleS: "browser_idle_s" } as const;
+const LIVE_KEYS: Record<keyof LiveSettings, string> = {
+  model: "live_model",
+  backendModel: "live_backend_model",
+  followUpS: "follow_up_s",
+  sessionMaxS: "session_max_s",
+  browserIdleS: "browser_idle_s",
+  deviceGreeting: "device_greeting",
+  deviceFarewell: "device_farewell",
+};
 const sha256 = (v: string) => createHash("sha256").update(v).digest();
 const VIEW = "SELECT id, name, url, description, mode, confirm, enabled, token_enc IS NOT NULL AS hasToken FROM mcp_servers";
 
-/** Opens (and creates) the settings DB; tokens are stored AES-256-GCM encrypted as base64(iv|tag|ciphertext). */
-export function openSettingsStore(file: string, keyHex: string) {
+/**
+ * Opens (and creates) the settings DB; tokens are stored AES-256-GCM encrypted as base64(iv|tag|ciphertext).
+ * `backendModelFallback` (LIVE_BACKEND_MODEL) gilt, solange kein Backend-Modell gespeichert ist.
+ */
+export function openSettingsStore(file: string, keyHex: string, backendModelFallback?: string) {
+  const defaults = { ...LIVE_DEFAULTS, ...(isBackendModel(backendModelFallback) ? { backendModel: backendModelFallback } : {}) };
   const key = Buffer.from(keyHex, "hex");
   mkdirSync(dirname(file), { recursive: true });
   const db = new DatabaseSync(file);
@@ -78,12 +90,16 @@ export function openSettingsStore(file: string, keyHex: string) {
       const out: Record<string, unknown> = {};
       for (const [field, key] of Object.entries(LIVE_KEYS)) {
         const v = setting(key);
-        out[field] = v === undefined ? LIVE_DEFAULTS[field as keyof LiveSettings] : field === "model" ? v : Number(v);
+        const fallback = defaults[field as keyof LiveSettings];
+        out[field] = v === undefined ? fallback : typeof fallback === "boolean" ? v === "1" : typeof fallback === "number" ? Number(v) : v;
       }
       return out as LiveSettings;
     },
     setLive: (v: LiveSettings) => {
-      for (const [field, key] of Object.entries(LIVE_KEYS)) putSetting(key, String(v[field as keyof LiveSettings]));
+      for (const [field, key] of Object.entries(LIVE_KEYS)) {
+        const value = v[field as keyof LiveSettings];
+        putSetting(key, typeof value === "boolean" ? (value ? "1" : "0") : String(value));
+      }
     },
     listDevices: () => db.prepare(`${DEVICE_VIEW} ORDER BY name`).all().map(toDevice),
     /** The token is returned only here and by renewDeviceToken; it is stored encrypted. */

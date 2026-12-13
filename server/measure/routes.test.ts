@@ -24,7 +24,7 @@ async function setup() {
   cleanup.push(() => settings.close());
   const measure = openMeasureStore(":memory:");
   cleanup.push(() => measure.close());
-  settings.setLive({ model: "gpt-live-1", followUpS: 0.5, sessionMaxS: 60, browserIdleS: 20 });
+  settings.setLive({ ...settings.getLive(), model: "gpt-live-1", followUpS: 0.5 });
   const config = {
     openaiApiKey: FAKE_LIVE_KEY,
     liveWsUrl: fake.url,

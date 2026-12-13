@@ -8,6 +8,7 @@ import type { Config } from "../config.ts";
 import { ConfirmationStore } from "../ha/guard.ts";
 import { openLiveSession } from "../live-ws.ts";
 import { openSettingsStore } from "../settings/store.ts";
+import type { LiveSettings } from "../settings/validate.ts";
 import { createTools } from "../tools.ts";
 import { createConversations, type ConversationRecord } from "./conversation.ts";
 import { startDeviceServer } from "./server.ts";
@@ -26,12 +27,12 @@ const delay = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 type Msg = { at: number; text?: Record<string, unknown>; audio?: Buffer };
 
-async function setup(opts: { sessionMaxS?: number; openLive?: typeof openLiveSession; now?: () => number; haDelayMs?: number } = {}) {
+async function setup(opts: { sessionMaxS?: number; live?: Partial<LiveSettings>; farewellLimits?: { startMs: number; maxMs: number }; openLive?: typeof openLiveSession; now?: () => number; haDelayMs?: number } = {}) {
   const fake: FakeLive = await startFakeLive();
   cleanup.push(() => fake.close());
   const settings = openSettingsStore(":memory:", KEY);
   cleanup.push(() => settings.close());
-  settings.setLive({ model: "gpt-live-1", followUpS: FOLLOW_UP_S, sessionMaxS: opts.sessionMaxS ?? 60, browserIdleS: 20 });
+  settings.setLive({ ...settings.getLive(), model: "gpt-live-1", backendModel: "gpt-6-sol", followUpS: FOLLOW_UP_S, sessionMaxS: opts.sessionMaxS ?? 60, ...opts.live });
   const config = { openaiApiKey: FAKE_LIVE_KEY, liveWsUrl: fake.url, liveBackendModel: "m", haConfirmEntities: [], haEntityAllowlist: null } as unknown as Config;
   const records: ConversationRecord[] = [];
   // eigene, verstellbare Uhr der Bestätigungen: ein "ja" zählt erst ≥ 1,5 s nach der Rückfrage
@@ -48,7 +49,7 @@ async function setup(opts: { sessionMaxS?: number; openLive?: typeof openLiveSes
   const real = createTools({ ha, config, settings, store: new ConfirmationStore(() => Date.now() + clock.offset) });
   const loads: Promise<unknown>[] = [];
   const tools = { ...real, loadSession: () => (loads.push(real.loadSession()), loads.at(-1) as ReturnType<typeof real.loadSession>) };
-  const conversations = createConversations({ settings, config, tools, openLive: opts.openLive, now: opts.now, onEnd: (r) => records.push(r) });
+  const conversations = createConversations({ settings, config, tools, openLive: opts.openLive, now: opts.now, farewellLimits: opts.farewellLimits, onEnd: (r) => records.push(r) });
   cleanup.push(() => conversations.closeAll("shutdown"));
   const server = await startDeviceServer({ port: 0, settings, onConnect: conversations.attach });
   cleanup.push(() => server.close());
@@ -76,6 +77,7 @@ type Device = Awaited<ReturnType<Awaited<ReturnType<typeof setup>>["device"]>>;
 const isFollowUp = (t?: Record<string, unknown>) => t?.phase === "listening" && t.follow_up === true;
 const sentAudio = (s: FakeSession) => s.sent.filter((e) => e.type === "session.output_audio.delta").map((e) => Buffer.from(String(e.delta), "base64"));
 const isLoud = (buf: Buffer) => buf.some((b) => b !== 0);
+const loudMic = () => Buffer.from(new Int16Array(320).fill(5000).buffer);
 
 async function wakeStarted(env: Awaited<ReturnType<typeof setup>>, dev: Device) {
   const n = env.fake.sessions.length;
@@ -105,7 +107,7 @@ describe("createConversations", () => {
     expect(env.conversations.openCount()).toBe(0);
   });
 
-  it("wake → sofort listening; session.start mit Modell und 24 kHz; Ton vor session.started kommt vollständig und in Reihenfolge an", async () => {
+  it("wake → sofort listening; session.start mit Modell, gespeichertem Backend-Modell und 24 kHz; Ton vor session.started kommt vollständig und in Reihenfolge an", async () => {
     const env = await setup();
     env.fake.options.startDelayMs = 300;
     const dev = await env.device();
@@ -113,8 +115,9 @@ describe("createConversations", () => {
     for (const level of [100, 200, 300]) dev.ws.send(Buffer.from(new Int16Array(320).fill(level).buffer));
     await vi.waitFor(() => expect(dev.lastPhase()).toEqual({ type: "phase", phase: "listening", turn_id: 1 }));
     await vi.waitFor(() => expect(env.fake.sessions[0]?.received[0]?.type).toBe("session.start"));
-    const session = env.fake.sessions[0].received[0].session as { model: string; audio: unknown };
+    const session = env.fake.sessions[0].received[0].session as { model: string; audio: unknown; delegation: { responses: { model: string } } };
     expect(session.model).toBe("gpt-live-1");
+    expect(session.delegation.responses.model).toBe("gpt-6-sol");
     expect(session.audio).toEqual({ format: { type: "audio/pcm", rate: 24000 } });
     expect(env.fake.sessions[0].audio).toHaveLength(0);
     await vi.waitFor(() => expect(Buffer.concat(env.fake.sessions[0].audio).length).toBe(3 * 640 * 1.5));
@@ -373,6 +376,7 @@ async function delegate(s: FakeSession, item: Record<string, unknown>) {
 let callId = 0;
 const fn = (name: string, args: unknown) => ({ type: "function_call", name, call_id: `c${++callId}`, arguments: typeof args === "string" ? args : JSON.stringify(args) });
 const say = (s: FakeSession, text: string) => s.emit({ type: "session.input_transcript.delta", delta: text } as LiveEvent);
+const out = (s: FakeSession, delta: string) => s.emit({ type: "session.output_transcript.delta", delta });
 
 describe("Werkzeuge auf dem Geräte-Weg", () => {
   async function withMcp(confirm: "never" | "always") {
@@ -521,7 +525,7 @@ describe("Werkzeuge auf dem Geräte-Weg", () => {
     const env = await setup();
     const dev = await env.device();
     const s = await wakeStarted(env, dev);
-    dev.ws.send(Buffer.from(new Int16Array(320).fill(5000).buffer));
+    dev.ws.send(loudMic());
     await delay(200);
     dev.ws.send(Buffer.from(new Int16Array(320).fill(100).buffer));
     say(s, "Hallo");
@@ -537,7 +541,6 @@ describe("Werkzeuge auf dem Geräte-Weg", () => {
   });
 
   describe("firstAudioMs bei Ton vor Transkript (feste Uhr)", () => {
-    const loudMic = () => Buffer.from(new Int16Array(320).fill(5000).buffer);
     async function clocked() {
       const clock = { t: 1000 };
       const env = await setup({ now: () => clock.t });
@@ -575,6 +578,251 @@ describe("Werkzeuge auf dem Geräte-Weg", () => {
       await vi.waitFor(() => expect(env.records).toHaveLength(1));
       expect(env.records[0].rounds.map((r) => [r.user, r.firstAudioMs])).toEqual([["Hallo", 700], ["Danke", 400]]);
     });
+  });
+});
+
+describe("Begrüßung am Gerät", () => {
+  const startInput = (s: FakeSession) => (s.received[0].session as { input?: { type: string; role: string; content: { type: string; text: string }[] }[] }).input;
+
+  it("an: session.start mit genau einer Entwickler-Nachricht samt Begrüßungsauftrag und Uhrzeit; aus: kein input", async () => {
+    const at = Date.UTC(2026, 11, 13, 17, 5); // 18:05 in Berlin
+    const on = await setup({ live: { deviceGreeting: true }, now: () => at });
+    (await on.device()).send("wake");
+    await vi.waitFor(() => expect(on.fake.sessions[0]?.received[0]?.type).toBe("session.start"));
+    const input = startInput(on.fake.sessions[0])!;
+    expect(input).toEqual([{ type: "message", role: "developer", content: [{ type: "input_text", text: expect.any(String) }] }]);
+    expect(input[0].content[0].text).toMatch(/begrüß/i);
+    expect(input[0].content[0].text).toContain("18:05");
+
+    const off = await setup();
+    (await off.device()).send("wake");
+    await vi.waitFor(() => expect(off.fake.sessions[0]?.received[0]?.type).toBe("session.start"));
+    expect(off.fake.sessions[0].received[0].session).not.toHaveProperty("input");
+  });
+
+  it("vor der ersten Äußerung kommt Mikrofon-Ton bei Live an, auch Stille", async () => {
+    const env = await setup({ live: { deviceGreeting: true } });
+    const dev = await env.device();
+    const s = await wakeStarted(env, dev);
+    for (let i = 0; i < 3; i++) dev.ws.send(Buffer.alloc(640));
+    await vi.waitFor(() => expect(Buffer.concat(s.audio).length).toBe(3 * 640 * 1.5));
+    expect(isLoud(Buffer.concat(s.audio))).toBe(false);
+  });
+
+  it("Begrüßung läuft über den Ausgabeweg: speaking → listening mit follow_up; Dazwischensprechen unterbricht", async () => {
+    const env = await setup({ live: { deviceGreeting: true } });
+    const dev = await env.device();
+    const s = await wakeStarted(env, dev);
+    const phases = await answer(dev, s);
+    expect(phases.map((p) => p.phase)).toEqual(["speaking", "listening"]);
+    expect(isFollowUp(phases[1])).toBe(true);
+
+    const dev2 = await env.device("Flur");
+    const s2 = await wakeStarted(env, dev2);
+    s2.speak(1000);
+    await vi.waitFor(() => expect(dev2.lastPhase()?.phase).toBe("speaking"));
+    say(s2, "Moment mal");
+    await vi.waitFor(() => expect(dev2.texts().at(-1)).toEqual({ type: "interrupt", reason: "barge_in", turn_id: 1 }));
+  });
+
+  it("Messung: Begrüßung als eigene Runde ohne firstAudioMs; die erste Frage misst ab ihrem eigenen lauten Mikrofon-Paket", async () => {
+    const clock = { t: 1000 };
+    const env = await setup({ live: { deviceGreeting: true }, now: () => clock.t });
+    const dev = await env.device();
+    const s = await wakeStarted(env, dev);
+    const spoken = async () => {
+      s.speak(300);
+      await vi.waitFor(() => expect(dev.lastPhase()?.phase).toBe("speaking"), { timeout: 2000 });
+      await vi.waitFor(() => (clock.t += 100, expect(isFollowUp(dev.lastPhase())).toBe(true)), { timeout: 3000, interval: 10 });
+    };
+    // Rest des Aktivierungsworts: laut, aber keine Frage
+    dev.ws.send(loudMic());
+    await delay(50);
+    clock.t = 1500;
+    out(s, "Guten Abend!");
+    await spoken();
+
+    clock.t = 50_000;
+    dev.ws.send(loudMic());
+    await delay(50);
+    say(s, "Wie spät ist es?");
+    await delay(50);
+    clock.t = 50_400;
+    await spoken();
+    out(s, "Kurz nach sechs.");
+    await delay(50);
+    dev.send("stop");
+    await vi.waitFor(() => expect(env.records).toHaveLength(1));
+    expect(env.records[0].rounds).toEqual([
+      { user: "", assistant: "Guten Abend!", firstAudioMs: null, tools: [] },
+      { user: "Wie spät ist es?", assistant: "Kurz nach sechs.", firstAudioMs: 400, tools: [] },
+    ]);
+  });
+});
+
+describe("Verabschiedung am Gerät", () => {
+  const orders = (s: FakeSession) => s.received.filter((e) => e.type === "session.thinking.append");
+  const closed = (s: FakeSession) => s.received.some((e) => e.type === "session.close");
+
+  async function started(opts: Parameters<typeof setup>[0] = {}) {
+    const env = await setup({ ...opts, live: { deviceFarewell: true, ...opts.live } });
+    const dev = await env.device();
+    const s = await wakeStarted(env, dev);
+    return { env, dev, s };
+  }
+  async function asked(opts?: Parameters<typeof setup>[0]) {
+    const ctx = await started(opts);
+    say(ctx.s, "Wie spät ist es?");
+    out(ctx.s, "Sechs.");
+    await answer(ctx.dev, ctx.s);
+    return ctx;
+  }
+  const ordered = (s: FakeSession, timeout = 1500) => vi.waitFor(() => expect(orders(s)).toHaveLength(1), { timeout });
+
+  it("höfliches Stopp-Wort: Auftrag mit delegation_id null, nach der Ausgabe session.close, Grund stop, idle; Text an der letzten Runde", async () => {
+    const { env, dev, s } = await asked();
+    say(s, "Okay, danke");
+    await ordered(s);
+    expect(orders(s)[0]).toEqual({ type: "session.thinking.append", delegation_id: null, content: expect.stringMatching(/verabschied/i) });
+    expect(closed(s)).toBe(false);
+    const before = dev.phases().length;
+    out(s, "Tschüss!");
+    s.speak(300);
+    await vi.waitFor(() => expect(closed(s)).toBe(true), { timeout: 3000 });
+    await vi.waitFor(() => expect(env.records.map((r) => r.endReason)).toEqual(["stop"]));
+    expect(dev.phases().slice(before).map((p) => p.phase)).toEqual(["speaking", "idle"]);
+    expect(env.records[0].billedSeconds).toEqual(expect.any(Number));
+    expect(env.records[0].rounds.map((r) => [r.user, r.assistant])).toEqual([["Wie spät ist es?", "Sechs."], ["Okay, danke", "Tschüss!"]]);
+    expect(orders(s)).toHaveLength(1);
+  });
+
+  it("Nachfrage-Fenster läuft nach beantworteter Frage ab: Auftrag, Ausgabe, Ende mit follow_up_expired", async () => {
+    const { env, s } = await asked();
+    await ordered(s, IDLE_MS + 1000);
+    expect(closed(s)).toBe(false);
+    out(s, "Bis bald!");
+    s.speak(300);
+    await vi.waitFor(() => expect(env.records.map((r) => r.endReason)).toEqual(["follow_up_expired"]), { timeout: 3000 });
+    expect(env.records[0].rounds.map((r) => [r.user, r.assistant])).toEqual([["Wie spät ist es?", "Sechs. Bis bald!"]]);
+  });
+
+  it("Nachfrage-Fenster ohne Nutzer-Äußerung: kein Auftrag, stummes Ende", async () => {
+    const { env, s } = await started();
+    await vi.waitFor(() => expect(env.records.map((r) => r.endReason)).toEqual(["follow_up_expired"]), { timeout: IDLE_MS + 1500 });
+    expect(orders(s)).toHaveLength(0);
+  });
+
+  it("während der Verabschiedung: kein Mikrofon-Ton an Live, kein barge_in; stop vom Gerät beendet sofort", async () => {
+    const { env, dev, s } = await asked();
+    say(s, "Danke");
+    await ordered(s);
+    await delay(100);
+    const bytes = Buffer.concat(s.audio).length;
+    s.speak(1500);
+    await vi.waitFor(() => expect(dev.lastPhase()?.phase).toBe("speaking"));
+    for (let i = 0; i < 3; i++) dev.ws.send(loudMic());
+    say(s, " Moment mal");
+    await delay(300);
+    expect(Buffer.concat(s.audio).length).toBe(bytes);
+    expect(dev.texts().some((t) => t.type === "interrupt")).toBe(false);
+    expect(closed(s)).toBe(false);
+    dev.send("stop");
+    await vi.waitFor(() => expect(closed(s)).toBe(true), { timeout: 200 });
+    await vi.waitFor(() => expect(env.records.map((r) => r.endReason)).toEqual(["stop"]));
+    expect(env.records[0].rounds.map((r) => r.user)).toEqual(["Wie spät ist es?", "Danke"]);
+  });
+
+  it("Live-Verbindung bricht während der Verabschiedung ab: der Zeitgeber stört das nächste Gespräch nicht", async () => {
+    const { env, dev, s } = await asked({ farewellLimits: { startMs: 400, maxMs: 600 } });
+    say(s, "Danke");
+    await ordered(s);
+    s.drop();
+    await vi.waitFor(() => expect(env.records.map((r) => r.endReason)).toEqual(["error"]));
+    const s2 = await wakeStarted(env, dev);
+    await delay(700);
+    expect(dev.lastPhase()).toEqual({ type: "phase", phase: "listening", turn_id: 2 });
+    expect(closed(s2)).toBe(false);
+  });
+
+  it("Aktivierungswort während der Verabschiedung: alte Sitzung endet sofort, eine neue hört zu", async () => {
+    const { env, dev, s } = await asked();
+    say(s, "Danke");
+    await ordered(s);
+    s.speak(1500);
+    await vi.waitFor(() => expect(dev.lastPhase()?.phase).toBe("speaking"));
+    const s2 = await wakeStarted(env, dev);
+    expect(closed(s)).toBe(true);
+    expect(dev.texts()).toContainEqual({ type: "interrupt", reason: "stopped", turn_id: 2 });
+    expect(dev.lastPhase()).toEqual({ type: "phase", phase: "listening", turn_id: 2 });
+    dev.ws.send(loudMic());
+    await vi.waitFor(() => expect(s2.audio.length).toBeGreaterThan(0));
+    await vi.waitFor(() => expect(env.records.map((r) => r.endReason)).toEqual(["stop"]));
+  });
+
+  it("„Danke“ mitten in einer Antwort: deren Rest erreicht das Gerät nicht, der Abschied schon", async () => {
+    const { env, dev, s } = await asked();
+    s.speak(1800);
+    await vi.waitFor(() => expect(dev.lastPhase()?.phase).toBe("speaking"));
+    say(s, "Danke");
+    await vi.waitFor(() => expect(dev.texts().at(-1)).toEqual({ type: "interrupt", reason: "barge_in", turn_id: 1 }));
+    const idx = dev.msgs.length;
+    await ordered(s);
+    // Rest der alten Antwort (≤ 1,1 s nach dem Auftrag) und 600 ms Stille abwarten
+    await delay(1900);
+    expect(dev.msgs.slice(idx).filter((m) => m.audio)).toHaveLength(0);
+    expect(closed(s)).toBe(false);
+    s.speak(300);
+    await vi.waitFor(() => expect(closed(s)).toBe(true), { timeout: 3000 });
+    expect(dev.msgs.slice(idx).some((m) => m.audio && isLoud(m.audio))).toBe(true);
+    await vi.waitFor(() => expect(env.records.map((r) => r.endReason)).toEqual(["stop"]));
+  });
+
+  it("keine Ausgabe binnen der Startgrenze → Ende; Ausgabe über die Höchstdauer → interrupt stopped und Ende", async () => {
+    const limits = { farewellLimits: { startMs: 300, maxMs: 600 } };
+    const quiet = await asked(limits);
+    say(quiet.s, "Danke");
+    await ordered(quiet.s);
+    const at = Date.now();
+    await vi.waitFor(() => expect(closed(quiet.s)).toBe(true), { timeout: 1000 });
+    expect(Date.now() - at).toBeGreaterThanOrEqual(250);
+    await vi.waitFor(() => expect(quiet.env.records.map((r) => r.endReason)).toEqual(["stop"]));
+
+    const long = await asked(limits);
+    say(long.s, "Danke");
+    await ordered(long.s);
+    long.s.speak(5000);
+    await vi.waitFor(() => expect(closed(long.s)).toBe(true), { timeout: 1500 });
+    expect(long.dev.texts()).toContainEqual({ type: "interrupt", reason: "stopped", turn_id: 1 });
+    expect(long.dev.lastPhase()?.phase).toBe("idle");
+  });
+
+  it("hartes Stopp-Wort, flush oder laufende Delegation: kein Auftrag, sofortiges Ende", async () => {
+    const hard = await asked();
+    say(hard.s, "Stopp");
+    await vi.waitFor(() => expect(closed(hard.s)).toBe(true), { timeout: 1200 });
+    expect(orders(hard.s)).toHaveLength(0);
+
+    const flush = await asked();
+    flush.dev.send("flush");
+    await vi.waitFor(() => expect(closed(flush.s)).toBe(true), { timeout: 200 });
+    expect(orders(flush.s)).toHaveLength(0);
+
+    const busy = await asked();
+    busy.s.emit({ type: "session.delegation.created" });
+    await vi.waitFor(() => expect(busy.dev.lastPhase()?.phase).toBe("thinking"));
+    say(busy.s, "Danke");
+    await vi.waitFor(() => expect(closed(busy.s)).toBe(true), { timeout: 1200 });
+    expect(orders(busy.s)).toHaveLength(0);
+  });
+
+  it("Schalter aus: höfliches Stopp-Wort beendet stumm und bricht eine eben begonnene Ausgabe ab", async () => {
+    const { dev, s } = await asked({ live: { deviceFarewell: false } });
+    say(s, "Danke");
+    await delay(200);
+    s.speak(1500);
+    await vi.waitFor(() => expect(closed(s)).toBe(true), { timeout: 1200 });
+    expect(orders(s)).toHaveLength(0);
+    expect(dev.texts()).toContainEqual({ type: "interrupt", reason: "stopped", turn_id: 1 });
   });
 });
 

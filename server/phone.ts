@@ -4,7 +4,7 @@ import { createHmac } from "node:crypto";
 import { Hono } from "hono";
 import OpenAI from "openai";
 import type { Config } from "./config.ts";
-import { buildSessionConfig } from "./live.ts";
+import { sessionFromSettings } from "./live.ts";
 import type { SettingsStore } from "./settings/store.ts";
 
 const E164 = /^\+[1-9]\d{6,14}$/;
@@ -17,12 +17,11 @@ const marker = (secret: string) => createHmac("sha256", secret).update("sip-call
  * Session für Anrufe: nur Direkt-Server ohne confirm=always (Proxy und Rückfragen brauchen den Browser); keine Function-Tools.
  * Bei confirm=writes nur lesende Tools, damit keine Freigabe nötig ist.
  */
-export function phoneSessionConfig(config: Config, settings: SettingsStore): object {
+export function phoneSessionConfig(settings: SettingsStore): object {
   const servers = settings
     .listServers()
-    .filter((s) => s.enabled && s.mode === "direct" && s.confirm !== "always")
-    .map((s) => ({ ...s, token: settings.getServerSecret(s.id) }));
-  const s = buildSessionConfig(config, { model: settings.getLive().model, promptAddition: settings.getPrompt(), servers }) as any;
+    .filter((s) => s.enabled && s.mode === "direct" && s.confirm !== "always");
+  const s = sessionFromSettings(settings, { servers, tools: [] }) as any;
   s.delegation.responses.tools = s.delegation.responses.tools
     .filter((t: any) => t.type !== "function")
     .map((t: any) => (t.type === "mcp" && t.require_approval !== "never" ? { ...t, allowed_tools: { read_only: true }, require_approval: "never" } : t));
@@ -63,7 +62,7 @@ export function callRoutes(config: Config, settings: SettingsStore): Hono {
       if (!ours) await client.live.sessions.reject(session_id, { status_code: 603 });
       else {
         // shortcut: am Telefon laufen keine HA-Tools, weil deren Function-Calls sonst der Browser ausfuehrt; Sideband-WS zum Upgrade
-        await client.live.sessions.accept(session_id, { session: { ...phoneSessionConfig(config, settings), type: "live" } as never });
+        await client.live.sessions.accept(session_id, { session: { ...phoneSessionConfig(settings), type: "live" } as never });
       }
     } catch (e) {
       console.error("live call accept failed", (e as { status?: number })?.status ?? "");

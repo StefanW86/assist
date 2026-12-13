@@ -16,7 +16,7 @@ import { createTools } from "./tools.ts";
 if (existsSync(".env")) process.loadEnvFile();
 
 const config = loadConfig(process.env);
-const settings = openSettingsStore(join(config.dataDir, "assist.db"), config.settingsKey);
+const settings = openSettingsStore(join(config.dataDir, "assist.db"), config.settingsKey, config.liveBackendModel);
 const measure = openMeasureStore(join(config.dataDir, "assist.db"));
 // Listens on all interfaces (needed in the container); the LAN binding is done by Compose.
 const ha = createMcpClient(config.haMcpUrl, config.haToken);
