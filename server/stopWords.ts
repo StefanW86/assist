@@ -1,5 +1,5 @@
 // Beendet ein Gespräch ohne weitere Antwort; gemeinsam für Gerät (Server) und Browser.
-const HARD = ["stopp", "stop", "halt", "abbrechen", "abbruch", "beenden", "ende", "sei still", "ruhe"];
+const HARD = ["stopp", "stop", "halt", "abbrechen", "abbruch", "beenden", "beende", "ende", "sei still", "ruhe"];
 const POLITE = ["danke", "danke schön", "dankeschön", "vielen dank", "das wars", "das war es", "das war alles", "tschüss", "tschüs", "ciao", "bis später", "schon gut"];
 const FILLER = ["okay", "ok", "gut", "alles klar", "nein", "super", "prima"];
 const phrases = (list: string[]) => list.map((p) => p.split(" ")).sort((a, b) => b.length - a.length);
@@ -32,16 +32,38 @@ export function stopClass(text: string): StopClass | null {
 
 export const isStopPhrase = (text: string) => stopClass(text) !== null;
 
-/** Meldet ein Stopp-Wort erst, wenn der Text der Äußerung kurz unverändert blieb: „Stopp“ kann der Anfang von „Stopp die Musik“ sein. */
+const SENTENCE_END = /[.!?…]+/;
+const isHard = (sentence: string) => stopClass(sentence) === "hard";
+
+/**
+ * Meldet ein Stopp-Wort erst, wenn der Text der Äußerung kurz unverändert blieb: „Stopp“ kann der Anfang von „Stopp die Musik“ sein.
+ * Ein hartes Stopp-Wort zählt auch als eigener Satz mitten im Gerede (Fehlauslösung neben einem Gespräch): sofort, sobald ein
+ * weiterer Satz folgt, sonst nach der Wartezeit. Höfliche Wörter zählen nur als ganze Äußerung.
+ */
 export function createStopDetector(onStop: (kind: StopClass) => void, settleMs = 700) {
   let timer: ReturnType<typeof setTimeout> | undefined;
+  // Die letzte Äußerung endete mit einem harten Stopp-Satz; Live trennt Äußerungen auch mitten im Satz.
+  let endedHard = false;
   const cancel = () => clearTimeout(timer);
   return {
     text(text: string) {
       cancel();
-      const kind = stopClass(text);
+      const continuesSentence = !/^\s*[.!?…]/.test(text);
+      const carried = endedHard && !continuesSentence;
+      endedHard = false;
+      const sentences = text.split(SENTENCE_END);
+      const last = sentences.pop() ?? "";
+      if (carried || sentences.some(isHard)) return onStop("hard");
+      const kind = stopClass(text) ?? (isHard(last) ? "hard" : null);
       if (kind) timer = setTimeout(() => onStop(kind), settleMs);
     },
-    cancel,
+    /** Ende einer Äußerung (z. B. weil der Assistent zu sprechen beginnt). */
+    end(text: string) {
+      endedHard = isHard(text.split(SENTENCE_END).pop() ?? "");
+    },
+    cancel() {
+      endedHard = false;
+      cancel();
+    },
   };
 }
