@@ -146,6 +146,15 @@ describe("POST /api/conversations", () => {
     expect((await env.getTest()).conversations[0]).toMatchObject({ source: "browser", deviceName: null, endReason: "user", billedSeconds: 30, wallSeconds: 30, setupMs: 400, rounds: valid.rounds });
   });
 
+  it("nimmt den Token-Verbrauch des Backends je Runde an", async () => {
+    const env = await setup();
+    const rounds = [{ ...valid.rounds[0], backend: { requests: 2, input: 15791, cached: 9016, output: 181 } }];
+    expect((await env.req("POST", "/api/conversations", { ...valid, rounds })).status).toBe(204);
+    expect((await env.getTest()).conversations[0].rounds).toEqual(rounds);
+    const bad = [{ ...valid.rounds[0], backend: { requests: 1, input: -1, cached: 0, output: 0 } }];
+    expect((await env.req("POST", "/api/conversations", { ...valid, rounds: bad })).status).toBe(400);
+  });
+
   it("größte gültige Meldung (50 Runden mit je 2 × 2000 Zeichen) → 204", async () => {
     const env = await setup();
     const round = { user: "x".repeat(2000), assistant: "y".repeat(2000), firstAudioMs: null, tools: [] };

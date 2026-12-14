@@ -5,6 +5,7 @@ import type { Round } from "../../server/measure/store.ts";
 import { postJson } from "./api.ts";
 import {
   type ApprovalResult,
+  addUsage,
   createDelegationHandler,
   createTranscript,
   DELEGATION_CREATED,
@@ -125,6 +126,8 @@ export async function connectLive(ev: LiveEvents): Promise<{ close(reason: EndRe
       ev.onWorking,
       (req) => afterTranscript<ApprovalResult>("/api/mcp/approval", req),
       (name, ms) => round().tools.push({ name, ms }),
+      undefined,
+      (u) => addUsage(round(), u),
     );
 
     dc.onmessage = (m) => {

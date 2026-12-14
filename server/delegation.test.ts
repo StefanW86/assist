@@ -257,3 +257,29 @@ describe("toolPath", () => {
     expect(toolPath("unknown")).toBeUndefined();
   });
 });
+
+describe("createDelegationHandler: Token-Verbrauch", () => {
+  const done = (type: string, response: object) => ({ type: "response.event", delegation_id: "d1", event: { type, response } });
+  function setupUsage() {
+    const usage: object[] = [];
+    const handle = createDelegationHandler(vi.fn(), vi.fn(), vi.fn(), vi.fn(async () => ({ approve: true })), undefined, undefined, (u) => usage.push(u));
+    return { usage, handle };
+  }
+
+  it("meldet je abgeschlossener Backend-Antwort Eingabe-, Cache- und Ausgabe-Token", async () => {
+    const u = setupUsage();
+    await u.handle(done("response.completed", { id: "r1", usage: { input_tokens: 16167, input_tokens_details: { cached_tokens: 15966 }, output_tokens: 80 } }));
+    await u.handle(done("response.incomplete", { id: "r2", usage: { input_tokens: 500, output_tokens: 7 } }));
+    expect(u.usage).toEqual([
+      { input: 16167, cached: 15966, output: 80 },
+      { input: 500, cached: 0, output: 7 },
+    ]);
+  });
+
+  it("meldet nichts ohne usage und nichts für andere Ereignisse", async () => {
+    const u = setupUsage();
+    await u.handle(done("response.failed", { id: "r1", usage: null }));
+    await u.handle(done("response.created", { id: "r2", usage: { input_tokens: 5, output_tokens: 1 } }));
+    expect(u.usage).toEqual([]);
+  });
+});
