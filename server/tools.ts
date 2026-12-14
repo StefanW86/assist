@@ -11,13 +11,15 @@ import { radioTools } from "./radio/tools.ts";
 import type { ScheduleStore } from "./schedule/store.ts";
 import { scheduleTools } from "./schedule/tools.ts";
 import type { SettingsStore } from "./settings/store.ts";
+import { volumeTools } from "./volume/tools.ts";
+import { createVolume } from "./volume/volume.ts";
 
 export type Tools = ReturnType<typeof createTools>;
 export type ToolDeps = { ha: Pick<McpClient, "callTool">; config: Config; settings: SettingsStore; store: ConfirmationStore; schedule: ScheduleStore; radio: Radio; now?: () => number };
 
 /** Werkzeuge und Freigaben als Funktionen; `routes` sind dünne HTTP-Hüllen darum. Je App genau eine Instanz. */
 export function createTools({ ha, config, settings, store, schedule, radio, now = Date.now }: ToolDeps) {
-  const ownTools: Record<string, DeviceTool> = { ...haTools(ha, config, store), ...scheduleTools({ schedule, settings, now }), ...radioTools({ radio, settings }) };
+  const ownTools: Record<string, DeviceTool> = { ...haTools(ha, config, store), ...scheduleTools({ schedule, settings, now }), ...radioTools({ radio, settings }), ...volumeTools({ volume: createVolume({ ha }), settings }) };
   const proxy = createMcpProxy(settings, store);
   const approve = createApproval(settings, store);
 

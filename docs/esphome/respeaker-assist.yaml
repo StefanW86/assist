@@ -17,7 +17,7 @@ substitutions:
   # Change this to true in case you ahve a hidden SSID at home.
   hidden_ssid: "false"
   # Release of formatBCE/Respeaker-ESPHome-integration (components + XMOS firmware)
-  respeaker_lite_ref: "2026.11.1"
+  respeaker_lite_ref: "2026.12.5"
   # Substitutions for audio files
   mute_switch_on_sound_file: https://github.com/esphome/home-assistant-voice-pe/raw/dev/sounds/mute_switch_on.flac
   mute_switch_off_sound_file: https://github.com/esphome/home-assistant-voice-pe/raw/dev/sounds/mute_switch_off.flac
@@ -368,6 +368,22 @@ switch:
 binary_sensor:
 
 number:
+  # Analoge Ausgangsverstärkung des DAC (+0–6 dB); 0 lässt die Pegel der XVF3800-Firmware.
+  # Der eingebaute Verstärker verzerrt über etwa 2,5–3 W: nur schrittweise anheben.
+  - platform: template
+    name: "Output gain"
+    id: output_gain
+    optimistic: true
+    restore_value: yes
+    initial_value: 0
+    min_value: 0
+    max_value: 6
+    step: 1
+    unit_of_measurement: dB
+    entity_category: config
+    icon: "mdi:volume-plus"
+    on_value:
+      - lambda: id(aic3104_dac).set_output_gain((uint8_t) x);
   - platform: template
     name: "ASR output gain"
     id: asr_out_gain
@@ -470,9 +486,6 @@ script:
           then:
             - switch.turn_off: mic_mute_switch
       - lambda: id(init_in_progress) = false;
-      - va_pipecat.set_volume:
-          id: va
-          volume: !lambda 'return id(external_media_player).is_muted() ? 0.0f : id(external_media_player).volume;'
       - micro_wake_word.start:
       # "stop" is only armed while a reply is playing (see va_pipecat.on_phase)
       - micro_wake_word.disable_model: stop
@@ -1326,25 +1339,17 @@ media_player:
         - http_media_source
         - sendspin_media_source
     volume_increment: 0.05
-    volume_min: 0.0
-    volume_max: 1.0
-    # va_pipecat bypasses the media player -> forward volume/mute to it
+    # 1 % ≈ −25 dB, 100 % = 0 dB am DAC; 0 % geht als Stille durch
+    volume_min: 60%
+    volume_max: 100%
+    # Der DAC regelt den ganzen Ausgang, auch die Stimme von va_pipecat (bleibt auf 1.0)
     on_mute:
-      - va_pipecat.set_volume:
-          id: va
-          volume: 0%
       - delay: 100ms  # Debounce
       - script.execute: control_leds_volume_changed
     on_unmute:
-      - va_pipecat.set_volume:
-          id: va
-          volume: !lambda 'return id(external_media_player).volume;'
       - delay: 100ms  # Debounce
       - script.execute: control_leds_volume_changed
     on_volume:
-      - va_pipecat.set_volume:
-          id: va
-          volume: !lambda 'return id(external_media_player).is_muted() ? 0.0f : id(external_media_player).volume;'
       - if:
           condition:
             - lambda: return !id(init_in_progress);
@@ -1423,9 +1428,9 @@ respeaker_xvf3800:
     update_interval: 100ms
   # The ESP flashes this XMOS firmware via DFU on boot if the version differs
   firmware:
-    url: https://github.com/formatBCE/Respeaker-ESPHome-integration/raw/${respeaker_lite_ref}/respeaker_xvf3800_i2s_master_v1.0.9_48k.bin
-    version: "1.0.9"
-    md5: b62766ccf8fbbaf924d0d13beace495b
+    url: https://github.com/formatBCE/Respeaker-ESPHome-integration/raw/${respeaker_lite_ref}/respeaker_xvf3800_i2s_master_v1.1.0_48k.bin
+    version: "1.1.0"
+    md5: e0accab3328f26905ec904d448bdd475
 
 audio_dac:
   - platform: aic3104

@@ -15,3 +15,4 @@ Sprachassistent: React/Vite (`web/`), Hono-Server (`server/`, Node 26), OpenAI L
 - Integration: main, merge
 - Timer/Wecker klingeln über `{"type":"ring"}` am Geräte-Port, nie über eine Live-Sitzung; Firmware-Komponente `va_pipecat` liegt im Fork `~/dev/pipecat-homeassistant` (dort nur im eigenen Worktree arbeiten).
 - Nicht im Umfang: OAuth für MCP, Android/iPad, mehrere Nutzer, TLS auf dem Geräte-Port, eigene Sprachkette. Akzeptiert: `ws://` mit Token in der URL im LAN, SSRF durch eingeloggten Nutzer (Proxy-Modus), Token an OpenAI im Direkt-Modus.
+- Bekannte Fehlschläge: `docs/testumgebung.md`.

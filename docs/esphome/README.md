@@ -9,7 +9,10 @@
 - `on_repeated_failure` schreibt ins Log und zeigt die Fehler-LED.
 - `on_ring`: Assist klingelt Timer und Wecker per `{"type":"ring"}` (optional mit `url` einer Tondatei: FLAC, MP3, WAV). Ohne `url` spielt der eingebaute Ton, mit `url` die Datei in Schleife; läuft 3 s nach dem Start keine Wiedergabe, klingelt der eingebaute Ton. LEDs, „Stop“ und 15 min wie bisher, auch ohne Home Assistant.
 - Umbenannt: `voice_assistant_phase` → `va_phase`, `control_leds_voice_assistant_*` → `control_leds_va_*`.
-- Unverändert: Hardware, Mikrofon- und Lautsprecherweg, Aktivierungswörter, Stummschalter, Lautstärke, Wecker.
+- Lautstärke-Skala: Der Media Player hat `volume_min: 60%`, `volume_max: 100%`. 0 % ist stumm, 1 % ≈ −25 dB, 100 % = 0 dB; jeder Wert ab 1 % ist hörbar. Der DAC `aic3104` regelt allein die Lautstärke, auch die der Stimme: `va_pipecat` bleibt auf 1.0, kein `va_pipecat.set_volume` mehr.
+- Integration `formatBCE/Respeaker-ESPHome-integration` 2026.12.5 (vorher 2026.11.1) mit XVF3800-Firmware 1.1.0; das Gerät spielt sie beim ersten Start nach dem Flashen selbst ein.
+- „Output gain“ (0–6 dB, Standard 0, Kategorie Konfiguration) hebt den analogen Ausgang des DAC an; 0 lässt die Pegel der Firmware. Der eingebaute Verstärker verzerrt über etwa 2,5–3 W: nur schrittweise anheben.
+- Unverändert: Hardware, Mikrofon- und Lautsprecherweg, Aktivierungswörter, Stummschalter, Wecker.
 
 Das Board hat in dieser Konfiguration keine frei belegbare Taste. Abbrechen geht mit dem Wort „Stop“ während der Antwort oder über die Aktionen `start_va` / `stop_va` in Home Assistant.
 

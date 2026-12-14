@@ -1,3 +1,4 @@
+import { mediaPlayer } from "../ha/mediaPlayer.ts";
 import type { McpClient } from "../mcp/client.ts";
 import type { SettingsStore } from "../settings/store.ts";
 import { findStation, type Fetch } from "./stations.ts";
@@ -13,27 +14,13 @@ export type Radio = ReturnType<typeof createRadio>;
 export function createRadio({ ha, settings, fetch: fetchFn }: Deps) {
   const lastStation = new Map<number, string>();
 
-  const call = async (entity: string, service: string, data?: object) => {
-    try {
-      const res = (await ha.callTool("ha_call_service", { domain: "media_player", service, entity_id: entity, ...(data ? { data } : {}) })) as { success?: boolean; error?: unknown } | null;
-      return res != null && res.success !== false && !res.error;
-    } catch {
-      return false;
-    }
-  };
+  const { call, state } = mediaPlayer(ha);
 
   const statusOf = async (deviceId: number, entity: string): Promise<RadioStatus> => {
-    const unavailable = { state: "unavailable", station: null, volumePct: null } as const;
-    try {
-      const raw = (await ha.callTool("ha_get_state", { entity_id: entity })) as { data?: unknown } | null;
-      const rec = (raw && typeof raw === "object" && "data" in raw ? raw.data : raw) as { state?: string; attributes?: { volume_level?: number } } | null;
-      if (!rec || typeof rec.state !== "string" || rec.state === "unavailable" || rec.state === "unknown") return unavailable;
-      const level = rec.attributes?.volume_level;
-      const playing = rec.state === "playing";
-      return { state: playing ? "playing" : "idle", station: playing ? (lastStation.get(deviceId) ?? null) : null, volumePct: typeof level === "number" ? Math.round(level * 100) : null };
-    } catch {
-      return unavailable;
-    }
+    const rec = await state(entity);
+    if (!rec) return { state: "unavailable", station: null, volumePct: null };
+    const playing = rec.state === "playing";
+    return { state: playing ? "playing" : "idle", station: playing ? (lastStation.get(deviceId) ?? null) : null, volumePct: rec.volumePct };
   };
 
   /** Löst das Gerät auf und führt `run` mit seinem Media Player aus. */

@@ -39,7 +39,7 @@ const TOOLS = new Set([
   "radio_play",
   "radio_stop",
   "radio_status",
-  "radio_volume",
+  "device_volume",
 ]);
 const MCP_TOOL = /^m\d+_[A-Za-z0-9_-]+$/;
 
