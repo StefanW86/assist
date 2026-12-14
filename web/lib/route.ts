@@ -3,10 +3,11 @@ import { useSyncExternalStore } from "react";
 export const SECTIONS = ["assistent", "server", "live", "geraete", "radio", "toene", "system"] as const;
 export type Section = (typeof SECTIONS)[number];
 
-export type Route = { view: "voice" } | { view: "settings"; section?: Section } | { view: "test" } | { view: "server"; id: number | "new" };
+export type Route = { view: "voice" } | { view: "timer" } | { view: "settings"; section?: Section } | { view: "test" } | { view: "server"; id: number | "new" };
 
 export function parseHash(hash: string): Route {
   if (hash === "#test") return { view: "test" };
+  if (hash === "#timer") return { view: "timer" };
   const server = /^#settings\/server\/(?:(new)|([1-9]\d*))$/.exec(hash);
   if (server) return { view: "server", id: server[1] ? "new" : Number(server[2]) };
   const settings = /^#settings(?:\/([^/]*))?$/.exec(hash);

@@ -1,4 +1,4 @@
-import { Settings, TriangleAlert } from "lucide-react";
+import { Clock, Settings, TriangleAlert } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { MicButton } from "@/components/MicButton";
 import { Subtitles } from "@/components/Subtitles";
@@ -137,6 +137,15 @@ export function VoiceScreen({ onUnauthorized }: { onUnauthorized: () => void }) 
   const active = status === "connected";
   return (
     <main className="relative flex h-full flex-col overflow-hidden pt-[env(safe-area-inset-top)] pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+      <Button
+        variant="ghost"
+        size="icon"
+        className="absolute top-[max(0.5rem,env(safe-area-inset-top))] right-14 size-11"
+        aria-label="Timer, Wecker, Radio"
+        onClick={() => (location.hash = "#timer")}
+      >
+        <Clock className="size-5" />
+      </Button>
       <Button
         variant="ghost"
         size="icon"
