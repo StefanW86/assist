@@ -1,6 +1,6 @@
 # 0006 – Spec: Lautstärke per Sprache und neue Lautstärke-Skala am Gerät
 
-- **Status:** Ready · **Datum:** 2026-12-14
+- **Status:** In Progress · **Datum:** 2026-12-14
 - **Quelle:** [Plan 0006](../plans/0006-lautstaerke-per-sprache.md) · **Fortschritt:** [tasks.json](0006-lautstaerke-per-sprache.tasks.json)
 - **Größe:** klein (1 Treffer: externe Integration HA/ESPHome) → eine Session
 - **Umsetzung:** Skill `stefan:implement`, Branch `feature/0006-lautstaerke-per-sprache` von `main`
