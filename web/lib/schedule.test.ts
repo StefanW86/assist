@@ -99,7 +99,7 @@ describe("stateText", () => {
       ),
     ).toBe("vor 2 min geklingelt");
     expect(stateText({ ...base, state: "missed" }, now)).toBe(
-      "verpasst · Gerät nicht verbunden",
+      "verpasst",
     );
     expect(stateText(base, now)).toBe("");
   });

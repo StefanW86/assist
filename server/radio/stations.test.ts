@@ -33,6 +33,17 @@ describe("findStation", () => {
     expect((init.headers as Record<string, string>)["User-Agent"]).toBe("assist/1.0");
   });
 
+  it("url_resolved nur als http(s)-Adresse bis 500 Zeichen", async () => {
+    const list = [
+      { name: "a", url_resolved: "ftp://a", hls: 0, lastcheckok: 1 },
+      { name: "b", url_resolved: null, hls: 0, lastcheckok: 1 },
+      { name: "c", url_resolved: `http://${"x".repeat(494)}`, hls: 0, lastcheckok: 1 },
+      { name: "d", url_resolved: `https://${"x".repeat(492)}`, hls: 0, lastcheckok: 1 },
+    ];
+    expect(await findStation("x", [], async () => json(list))).toEqual({ name: "d", url: list[3]!.url_resolved });
+    expect(await findStation("x", [], async () => json(list.slice(0, 3)))).toEqual({ error: "station_not_found" });
+  });
+
   it("keine Treffer: station_not_found", async () => {
     expect(await findStation("x", [], async () => json([]))).toEqual({ error: "station_not_found" });
   });

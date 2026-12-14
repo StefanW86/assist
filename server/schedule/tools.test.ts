@@ -66,6 +66,14 @@ describe("schedule_update und schedule_delete", () => {
     expect(entryOf(await tools.callTool("schedule_update", { id, time: "07:00" }))).toMatchObject({ state: "off", enabled: false, time: "07:00" });
   });
 
+  it("einmaliger Wecker: nur neue Uhrzeit gilt für das nächste Vorkommen, sonst bleibt der Termin", async () => {
+    const { tools, ids } = setup(["Küche"]);
+    const { id } = entryOf(await tools.callTool("alarm_set", { time: "19:00", date: "2026-12-14" }, { deviceId: ids["Küche"] })) as { id: number };
+    expect(entryOf(await tools.callTool("schedule_update", { id, name: "x" }))).toMatchObject({ date: "2026-12-14", time: "19:00" });
+    expect(entryOf(await tools.callTool("schedule_update", { id, time: "18:00" }))).toMatchObject({ date: "2026-12-14", time: "18:00" });
+    expect(entryOf(await tools.callTool("schedule_update", { id, time: "18:30" }))).toMatchObject({ date: "2026-12-13", time: "18:30" });
+  });
+
   it("Timer neu setzen und unbekannte id", async () => {
     const { tools } = setup(["Küche"]);
     const { id } = entryOf(await tools.callTool("timer_set", { duration_s: 60 })) as { id: number };

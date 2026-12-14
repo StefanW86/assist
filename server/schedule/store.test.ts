@@ -145,6 +145,14 @@ describe("Auslösen und Aufräumen", () => {
     expect(s.list()[0]).toMatchObject({ state: "missed", dueAt: null });
   });
 
+  it("update ohne enabled behält den Wert; unbekanntes kind → Feldfehler kind", () => {
+    const s = open();
+    const a = added(s, alarm({ weekdays: [1, 2], enabled: false }));
+    const r = s.update(a.id, alarm({ weekdays: [1, 2], name: "neu" }));
+    expect(r && "entry" in r && r.entry).toMatchObject({ name: "neu", enabled: false, dueAt: null });
+    expect(s.add({ kind: "bogus", deviceId } as unknown as Input)).toEqual({ errors: { kind: expect.any(String) } });
+  });
+
   it("update: unbekannt oder anderer kind → null; remove", () => {
     const s = open();
     const t = added(s, timer(60));

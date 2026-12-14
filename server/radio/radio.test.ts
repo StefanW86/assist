@@ -54,7 +54,21 @@ describe("play", () => {
   });
 });
 
+describe("play direkt nach dem Start", () => {
+  it("HA meldet noch idle: trotzdem playing mit Sendername, Lautstärke aus dem Zustand", async () => {
+    const { radio, device } = setup((n) => (n === "ha_get_state" ? { data: { state: "idle", attributes: { volume_level: 0.4 } } } : {}));
+    expect(await radio.play(device.id, { station: "wdr2" })).toEqual({ state: "playing", station: "WDR 2", volumePct: 40 });
+  });
+});
+
 describe("Lautstärke, Stopp, Status", () => {
+  it("nach stop ist der Sendername vergessen", async () => {
+    const { radio, device } = setup((n, a) => state("playing")(n, a));
+    await radio.play(device.id, { station: "wdr2" });
+    await radio.stop(device.id);
+    expect(await radio.status(device.id)).toEqual({ state: "playing", station: null, volumePct: 50 });
+  });
+
   it("setVolume und stop rufen HA; ungültige Lautstärke ohne Aufruf", async () => {
     const { radio, ha, device } = setup();
     await radio.setVolume(device.id, 35);
