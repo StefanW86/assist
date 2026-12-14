@@ -185,6 +185,27 @@ describe("createConversations", () => {
     expect(dev.lastPhase()?.phase).toBe("idle");
   });
 
+  it("flush während laufender Delegation beendet nicht; danach endet flush wieder", async () => {
+    const env = await setup();
+    const dev = await env.device();
+    const s = await wakeStarted(env, dev);
+    await answer(dev, s);
+    s.emit({ type: "session.delegation.created" } as LiveEvent);
+    await vi.waitFor(() => expect(dev.lastPhase()?.phase).toBe("thinking"));
+    const before = dev.phases().length;
+    dev.send("flush");
+    // das Gerät zeigt nach seinem flush idle: die Phase kommt erneut
+    await vi.waitFor(() => expect(dev.phases().slice(before).map((p) => p.phase)).toEqual(["thinking"]));
+    await delay(200);
+    expect(env.records).toHaveLength(0);
+    expect(s.received.some((e) => e.type === "session.close")).toBe(false);
+
+    s.emit({ type: "response.event", event: { type: "response.completed", response: {} } } as LiveEvent);
+    await answer(dev, s);
+    dev.send("flush");
+    await vi.waitFor(() => expect(env.records.map((r) => r.endReason)).toEqual(["follow_up_expired"]), { timeout: 500 });
+  });
+
   it("Nutzer-Transkript im Fenster → listening ohne follow_up, Zeitgeber neu, zweite Antwort in derselben Sitzung", async () => {
     const env = await setup();
     const dev = await env.device();
@@ -875,17 +896,21 @@ describe("Verabschiedung am Gerät", () => {
     expect(long.dev.lastPhase()?.phase).toBe("idle");
   });
 
-  it("hartes Stopp-Wort, flush oder laufende Delegation: kein Auftrag, sofortiges Ende", async () => {
+  it("hartes Stopp-Wort: kein Auftrag, sofortiges Ende", async () => {
     const hard = await asked();
     say(hard.s, "Stopp");
     await vi.waitFor(() => expect(closed(hard.s)).toBe(true), { timeout: 1200 });
     expect(orders(hard.s)).toHaveLength(0);
+  });
 
+  it("flush: kein Auftrag, sofortiges Ende", async () => {
     const flush = await asked();
     flush.dev.send("flush");
     await vi.waitFor(() => expect(closed(flush.s)).toBe(true), { timeout: 200 });
     expect(orders(flush.s)).toHaveLength(0);
+  });
 
+  it("höfliches Stopp-Wort bei laufender Delegation: kein Auftrag, sofortiges Ende", async () => {
     const busy = await asked();
     busy.s.emit({ type: "session.delegation.created" });
     await vi.waitFor(() => expect(busy.dev.lastPhase()?.phase).toBe("thinking"));
