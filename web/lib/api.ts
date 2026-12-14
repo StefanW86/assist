@@ -4,12 +4,15 @@ export class UnauthorizedError extends Error {
   }
 }
 
+const payload = (body: unknown): RequestInit =>
+  body === undefined ? {} : body instanceof FormData ? { body } : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
+
 const call = (path: string, method: string, body?: unknown) =>
   fetch(path, {
     method,
     credentials: "same-origin",
     signal: AbortSignal.timeout(15_000), // ein haengender POST darf keine Tool-Aufrufe blockieren
-    ...(body === undefined ? {} : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
+    ...payload(body),
   });
 
 export async function login(password: string): Promise<"ok" | "wrong" | "locked"> {
@@ -40,6 +43,7 @@ async function request<T>(path: string, method: string, body?: unknown): Promise
     const body = await res.json().catch(() => null);
     if (body?.errors) throw new ValidationError(body.errors);
   }
+  if (res.status === 413) throw new ValidationError({ file: "Die Datei ist größer als 2 MB." });
   if (!res.ok) throw new Error(`Anfrage fehlgeschlagen (${res.status})`);
   if (res.status === 204) return undefined as T; // z. B. /api/transcript: kein Body, res.json() wuerde werfen
   return (await res.json()) as T;
@@ -47,5 +51,6 @@ async function request<T>(path: string, method: string, body?: unknown): Promise
 
 export const getJson = <T>(path: string) => request<T>(path, "GET");
 export const postJson = <T>(path: string, body: unknown) => request<T>(path, "POST", body);
+export const postForm = <T>(path: string, body: FormData) => request<T>(path, "POST", body);
 export const putJson = <T>(path: string, body: unknown) => request<T>(path, "PUT", body);
 export const deleteJson = (path: string) => request<void>(path, "DELETE");

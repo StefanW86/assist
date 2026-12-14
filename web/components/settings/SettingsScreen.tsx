@@ -1,11 +1,11 @@
 import { ChevronLeft } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { DeviceList } from "@/components/settings/DeviceList";
-import { EmptySection } from "@/components/settings/EmptySection";
 import { LiveForm } from "@/components/settings/LiveForm";
 import { ServerForm } from "@/components/settings/ServerForm";
 import { PromptForm } from "@/components/settings/PromptForm";
 import { RadioFavorites } from "@/components/settings/RadioFavorites";
+import { RingSounds } from "@/components/settings/RingSounds";
 import { ServerList } from "@/components/settings/ServerList";
 import { SECTION_LABELS, SettingsNav } from "@/components/settings/SettingsNav";
 import { SystemSection } from "@/components/settings/SystemSection";
@@ -100,7 +100,7 @@ export function SettingsScreen({ route, onUnauthorized }: { route: Extract<Route
     live: <LiveForm initial={data.live} onUnauthorized={onUnauthorized} />,
     geraete: <DeviceList initial={data.devices} endpoint={data.deviceEndpoint} onUnauthorized={onUnauthorized} />,
     radio: <RadioFavorites initial={data.radioFavorites} onUnauthorized={onUnauthorized} />,
-    toene: <EmptySection title="Klingeltöne" text="Noch keine eigenen Töne" />,
+    toene: <RingSounds initial={data.ringSounds} tones={data.ringTones} onChange={(ringSounds, ringTones) => setData((d) => d && { ...d, ringSounds, ringTones })} onUnauthorized={onUnauthorized} />,
     system: <SystemSection onUnauthorized={onUnauthorized} />,
   } satisfies Record<Section, ReactNode>;
 

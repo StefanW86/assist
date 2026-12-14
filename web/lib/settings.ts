@@ -1,5 +1,5 @@
 import type { LiveSettings } from "../../server/settings/validate.ts";
-import { deleteJson, getJson, postJson, putJson } from "./api";
+import { deleteJson, getJson, postForm, postJson, putJson } from "./api";
 
 export type ServerView = {
   id: number;
@@ -18,7 +18,18 @@ export const PROMPT_MAX = 4000;
 export type { LiveSettings } from "../../server/settings/validate.ts";
 export type DeviceView = { id: number; name: string; enabled: boolean; mediaPlayer: string | null; createdAt: string };
 export type RadioFavoriteView = { id: number; name: string; url: string };
-export type SettingsData = { prompt: string; servers: ServerView[]; live: LiveSettings; devices: DeviceView[]; radioFavorites: RadioFavoriteView[]; deviceEndpoint: string | null };
+export type RingSoundView = { id: number; name: string; format: string; size: number };
+export type RingTones = { timer: number | null; alarm: number | null };
+export type SettingsData = {
+  prompt: string;
+  servers: ServerView[];
+  live: LiveSettings;
+  devices: DeviceView[];
+  radioFavorites: RadioFavoriteView[];
+  deviceEndpoint: string | null;
+  ringSounds: RingSoundView[];
+  ringTones: RingTones;
+};
 
 export const loadSettings = () => getJson<SettingsData>("/api/settings");
 export const saveLive = (live: LiveSettings) => putJson<void>("/api/settings/live", live);
@@ -37,6 +48,16 @@ export type FavoriteInput = Pick<RadioFavoriteView, "name" | "url">;
 export const createFavorite = (input: FavoriteInput) => postJson<RadioFavoriteView>("/api/settings/radio/favorites", input);
 export const updateFavorite = (id: number, input: FavoriteInput) => putJson<RadioFavoriteView>(`/api/settings/radio/favorites/${id}`, input);
 export const deleteFavorite = (id: number) => deleteJson(`/api/settings/radio/favorites/${id}`);
+
+export const uploadRingSound = (name: string, file: File) => {
+  const form = new FormData();
+  form.set("name", name);
+  form.set("file", file);
+  return postForm<RingSoundView>("/api/settings/ring-sounds", form);
+};
+export const deleteRingSound = (id: number) => deleteJson(`/api/settings/ring-sounds/${id}`);
+export const ringSoundUrl = (id: number) => `/api/settings/ring-sounds/${id}/file`;
+export const saveRingTones = (tones: RingTones) => putJson<void>("/api/settings/ring-tones", tones);
 
 /** Die Adresse für secrets.yaml; ohne Geräte-Port nur das Token. */
 export const deviceAddress = (endpoint: string | null, token: string) => (endpoint ? `${endpoint}?token=${token}` : token);

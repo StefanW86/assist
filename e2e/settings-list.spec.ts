@@ -38,7 +38,7 @@ test("Switch springt bei Speicherfehler zurück", async ({ page }) => {
 test("Leerzustand", async ({ page, isMobile }) => {
   test.skip(!isMobile, "nur iphone");
   await page.route("**/api/settings", (r) =>
-    r.request().method() === "GET" ? r.fulfill({ json: { prompt: "", servers: [], live: { model: "gpt-live-1.1", backendModel: "gpt-6-luna", followUpS: 6, sessionMaxS: 120, browserIdleS: 20, deviceGainPct: 100, deviceGreeting: false, deviceFarewell: false }, devices: [], radioFavorites: [], deviceEndpoint: null } }) : r.continue(),
+    r.request().method() === "GET" ? r.fulfill({ json: { prompt: "", servers: [], live: { model: "gpt-live-1.1", backendModel: "gpt-6-luna", followUpS: 6, sessionMaxS: 120, browserIdleS: 20, deviceGainPct: 100, deviceGreeting: false, deviceFarewell: false }, devices: [], radioFavorites: [], ringSounds: [], ringTones: { timer: null, alarm: null }, deviceEndpoint: null } }) : r.continue(),
   );
   await openSection(page, "server");
   await expect(page.getByText("Noch keine eigenen Server")).toBeVisible();

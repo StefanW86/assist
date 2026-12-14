@@ -1,6 +1,7 @@
 import { ChevronRight } from "lucide-react";
 import type { Section } from "@/lib/route";
 import { favoritesSummary, type SettingsData } from "@/lib/settings";
+import { ringSummary } from "@/lib/sounds";
 import { cn } from "@/lib/utils";
 
 export const SECTION_LABELS: Record<Section, string> = {
@@ -26,7 +27,7 @@ const summary = (section: Section, data: SettingsData | null): string | null | u
     case "radio":
       return data && favoritesSummary(data.radioFavorites.length);
     case "toene":
-      return "Töne für Timer und Wecker";
+      return data && ringSummary(data.ringTones, data.ringSounds);
     case "system":
       return "Test und Messung, Abmelden";
   }
