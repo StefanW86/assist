@@ -220,6 +220,7 @@ export function createConversations({
     const user = createTranscript(INPUT_TRANSCRIPT_DELTA, [OUTPUT_TRANSCRIPT_DELTA, DELEGATION_CREATED, SESSION_CLOSED], (text, final) => {
       if (farewell) return;
       if (!final) return stopWord.text(text);
+      stopWord.end(text);
       tools.addUtterance(text);
       const r = addRound(text);
       // Live zerlegt einen Satz bei laufender Musik oft in zwei Äußerungen.
