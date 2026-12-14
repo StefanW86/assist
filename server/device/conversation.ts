@@ -35,7 +35,7 @@ export type ConversationRecord = {
 };
 
 type LiveEvent = { type?: string; delta?: string };
-type Conversation = { readonly deviceId: number; readonly ending: boolean; /** false: die Sitzung endet gerade, das Aktivierungswort braucht eine neue. */ wake(): boolean; input(pcm16k: Buffer): void; bargeIn(): void; end(reason: EndReason): Promise<void> };
+type Conversation = { readonly deviceId: number; readonly ending: boolean; /** false: die Sitzung endet gerade, das Aktivierungswort braucht eine neue. */ wake(): boolean; input(pcm16k: Buffer): void; bargeIn(): void; /** Nachfrage-Fenster des Geräts abgelaufen. */ flush(): void; end(reason: EndReason): Promise<void> };
 
 /** One conversation per device = one GPT Live session, opened only on `wake`. */
 export function createConversations({
@@ -349,6 +349,8 @@ export function createConversations({
         prunePending();
       },
       bargeIn: () => (farewell ? endFarewell() : bargeIn()),
+      // Das Fenster des Geräts kann ablaufen, während das Backend noch arbeitet: weiter, und die Phase erneut, weil das Gerät nach flush idle zeigt.
+      flush: () => (delegating && !reason ? setPhase("thinking") : void end("follow_up_expired")),
       end,
     };
     open.add(self);
@@ -375,7 +377,8 @@ export function createConversations({
         }
         if (!conv) return;
         if (msg === "interrupt") conv.bargeIn();
-        else void conv.end(msg === "flush" ? "follow_up_expired" : "stop");
+        else if (msg === "flush") conv.flush();
+        else void conv.end("stop");
       });
       link.on("audio", (pcm) => conv?.input(pcm));
       link.on("close", () => void conv?.end("disconnect"));
