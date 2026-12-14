@@ -69,6 +69,7 @@ Stefan will die Lautstärke des ReSpeakers „Küche“ (später auch anderer Ha
    - HA-Fehler
    - ungültiger Wert
 9. **Oberfläche:** bleibt unverändert.
+11. **Update der ReSpeaker-Integration** (formatBCE) von 2026.11.1 auf 2026.12.5. Das bringt einen Fix für den LED-Ring und „Output gain“ (analog +0–6 dB). Die Verstärkung kommt als Regler in HA mit Standard 0 dB; Stefan testet sie bei Bedarf schrittweise. ESPHome selbst bleibt auf 2026.11.3, das ist die neueste stabile Version. Kein Update ändert die Lautstärke-Abbildung des DAC.
 10. **Abnahme am Gerät:** 0 %, 50 % und 100 % mit Musik und Stimme anhören. „Lauter“, „leiser“, „auf 40 %“ und „wie laut?“ per Sprache prüfen, auch bei vorher stummgeschaltetem Gerät.
 
 ## Glossary

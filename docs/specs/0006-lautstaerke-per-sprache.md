@@ -8,7 +8,7 @@
 
 ## 1. Umfang
 Ein Werkzeug `device_volume` setzt, ändert und liest die Gerätelautstärke, also die des HA-Media-Players am Assist-Gerät. Sie gilt für Musik und Stimme. Das Werkzeug ersetzt `radio_volume`. Am ReSpeaker bildet eine neue Skala 1–100 % auf den hörbaren Bereich ab. Die Stimme wird dort nur noch einmal abgeschwächt.
-**Nicht im Umfang:** getrennte Lautstärken für Musik und Stimme, Stummschalten per Sprache, Änderungen an der Web-Oberfläche (Radio-Regler und `PUT /api/radio/:deviceId/volume` bleiben 0–100), HA-Media-Player ohne Assist-Gerät, die Einstellung „Verstärkung am Gerät“, E2E-Tests.
+Die ReSpeaker-Integration wird auf 2026.12.5 gehoben; deren Ausgangsverstärkung ist in HA als Regler einstellbar. **Nicht im Umfang:** getrennte Lautstärken für Musik und Stimme, Stummschalten per Sprache, Änderungen an der Web-Oberfläche (Radio-Regler und `PUT /api/radio/:deviceId/volume` bleiben 0–100), HA-Media-Player ohne Assist-Gerät, die Einstellung „Verstärkung am Gerät“, E2E-Tests.
 
 ## 2. Stack, Plattformen, Struktur
 Bestehendes Projekt, Befehle laut `CLAUDE.md`. Neu:
@@ -48,7 +48,9 @@ Ergebnis: `{ volume_pct, muted, device }`, bei Begrenzung zusätzlich `limited: 
 - **REQ-07** `radio_volume` entfällt in Werkzeugdefinitionen, Werkzeugliste (`server/delegation.ts`) und Prompt. Der Prompt sagt: Lautstärke nur mit `device_volume`, nie mit `ha_call_service`. „Lauter“ und „leiser“ bedeuten `change` mit ±1, „viel lauter/leiser“ ±2 oder ±3. `radio_status` meldet weiter `volume_pct`. Die Radio-Route `PUT /api/radio/:deviceId/volume` und `radio.setVolume` bleiben unverändert (0–100).
 - **REQ-08** ReSpeaker-YAML, Media Player `external_media_player`: `volume_min: 60%`, `volume_max: 100%`.
 - **REQ-09** ReSpeaker-YAML: `va_pipecat` schwächt die Stimme nicht mehr ab. Alle `va_pipecat.set_volume`-Aufrufe in `va_ready`, `on_mute`, `on_unmute` und `on_volume` entfallen; der Standardwert von `va_pipecat` ist 1.0. LED-Anzeige und Entprellung bleiben.
-- **REQ-10** `docs/esphome/README.md` nennt unter „Unterschiede zum Original“ die neue Skala (0 % stumm, 1 % ≈ −25 dB, 100 % = 0 dB) und dass der DAC allein die Lautstärke der Stimme regelt. Die Zeile „Unverändert: … Lautstärke …“ wird angepasst.
+- **REQ-11** ReSpeaker-YAML: `respeaker_lite_ref` steht auf `2026.12.5` (vorher `2026.11.1`).
+- **REQ-12** ReSpeaker-YAML: Es gibt eine Zahl „Output gain“ (`platform: template`, 0–6 dB, Schritt 1, Standard 0, `restore_value: yes`, `entity_category: config`). `on_value` ruft `id(aic3104_dac).set_output_gain((uint8_t) x)` auf, wie im Paket `packages/xvf3800/hardware.yaml` von 2026.12.5. Bei 0 bleiben die Pegel der XVF3800-Firmware unverändert.
+- **REQ-10** `docs/esphome/README.md` nennt unter „Unterschiede zum Original“ die neue Skala (0 % stumm, 1 % ≈ −25 dB, 100 % = 0 dB) und dass der DAC allein die Lautstärke der Stimme regelt. Dazu die Integration 2026.12.5 und „Output gain“ mit dem Hinweis, dass der eingebaute Verstärker über etwa 2,5–3 W verzerrt: nur schrittweise anheben. Die Zeile „Unverändert: … Lautstärke …“ wird angepasst.
 
 ## 7. Builder-Entscheidungen
 | Thema | Entscheidung | Grund |
@@ -61,7 +63,8 @@ Ergebnis: `{ volume_pct, muted, device }`, bei Begrenzung zusätzlich `limited: 
 **Fakten** (ESPHome 2026.11.3 und formatBCE `aic3104` 2026.11.1, Quellen gelesen am 2026-12-14):
 - `speaker_source` rechnet die Lautstärke auf `[volume_min, volume_max]` um. Werte unter 0,001 gehen als 0 (Stille) durch.
 - Resampler und Mixer geben die Lautstärke an den `i2s_audio`-Lautsprecher weiter, mit `audio_dac` an den DAC, also für den ganzen Ausgang samt Stimme.
-- `aic3104` ordnet 0–1 linear −64…0 dB zu: 0,6 ≈ −25,5 dB.
+- `aic3104` ordnet 0–1 linear −64…0 dB zu: 0,6 ≈ −25,5 dB. In 2026.12.5 ist das unverändert. Neu ist dort `set_output_gain` (analog, +0–6 dB auf HPLOUT, HPROUT und LOP, 5 s nach dem Start gesetzt und jede Minute geprüft). Die Integration verlangt ESPHome ≥ 2026.11.0.
+- ESPHome 2026.11.3 ist die neueste stabile Version (2026.12.0 nur als Beta).
 
 **Annahme ohne Beleg** (bei der Abnahme zu prüfen): Stummschalten am Media Player schaltet über den DAC auch die Stimme stumm.
 
@@ -92,15 +95,17 @@ Ebenen: Unit und Integration mit Vitest. Keine E2E (Wunsch des Nutzers). Die YAM
 
 ### T02 – Neue Skala am ReSpeaker
 **Ziel:** Die YAML hat die neue Skala; die Stimme wird nur noch über den DAC geregelt.
-**Anforderungen:** REQ-08 bis REQ-10
+**Anforderungen:** REQ-08 bis REQ-12
 **Dateien:** `docs/esphome/respeaker-assist.yaml`, `docs/esphome/README.md`
 **Testfälle:**
 - [ ] `esphome config` (2026.11.3, Platzhalter-Secrets) läuft ohne Fehler durch.
-- [ ] `grep -c "va_pipecat.set_volume" docs/esphome/respeaker-assist.yaml` ergibt 0. Am Media Player stehen `volume_min: 60%` und `volume_max: 100%`.
+- [ ] `grep -c "va_pipecat.set_volume" docs/esphome/respeaker-assist.yaml` ergibt 0. Am Media Player stehen `volume_min: 60%` und `volume_max: 100%`. `respeaker_lite_ref` ist `2026.12.5`, und „Output gain“ ruft `set_output_gain` auf.
 
 ## 10. Offene Punkte
 Abnahme am Gerät nach dem Flashen, durch den Nutzer:
 - 1 %, 50 % und 100 % mit Radio und Stimme: Alle drei sind hörbar, und Stimme und Musik klingen gleich stark.
 - 0 % per Regler: stumm.
 - Per Sprache „lauter“, „viel leiser“, „auf 40 %“ und „wie laut ist es?“, auch bei vorher stummgeschaltetem Gerät.
+- „Output gain“ in HA ist sichtbar und steht auf 0 dB. Ist 100 % zu leise, 1–2 dB testen und auf Verzerrung achten.
+- LED-Ring nach dem Update wie bisher.
 - Stumm per Taste: Die Stimme ist ebenfalls stumm (belegt die Annahme aus Abschnitt 7).
