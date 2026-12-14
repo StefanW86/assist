@@ -2,8 +2,10 @@ import { ChevronLeft, Plus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { EntryDialog } from "@/components/timer/EntryDialog";
 import { EntryList } from "@/components/timer/EntryList";
+import { RadioPanel } from "@/components/timer/RadioPanel";
 import { Button } from "@/components/ui/button";
 import { UnauthorizedError } from "@/lib/api";
+import { RELOAD_MS } from "@/lib/radio";
 import {
   deleteEntry,
   type Entry,
@@ -13,8 +15,6 @@ import {
   updateEntry,
   entryToForm,
 } from "@/lib/schedule";
-
-const RELOAD_MS = 5000;
 
 export function TimerScreen({
   onUnauthorized,
@@ -108,6 +108,7 @@ export function TimerScreen({
               </>
             )}
           </div>
+          <RadioPanel onUnauthorized={onUnauthorized} />
         </div>
       </div>
       {dialog && (
