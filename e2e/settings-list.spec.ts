@@ -38,7 +38,7 @@ test("Switch springt bei Speicherfehler zurück", async ({ page }) => {
 test("Leerzustand", async ({ page, isMobile }) => {
   test.skip(!isMobile, "nur iphone");
   await page.route("**/api/settings", (r) =>
-    r.request().method() === "GET" ? r.fulfill({ json: { prompt: "", servers: [], live: { model: "gpt-live-1.1", backendModel: "gpt-6-luna", followUpS: 6, sessionMaxS: 120, browserIdleS: 20, deviceGainPct: 100, deviceGreeting: false, deviceFarewell: false }, devices: [], deviceEndpoint: null } }) : r.continue(),
+    r.request().method() === "GET" ? r.fulfill({ json: { prompt: "", servers: [], live: { model: "gpt-live-1.1", backendModel: "gpt-6-luna", followUpS: 6, sessionMaxS: 120, browserIdleS: 20, deviceGainPct: 100, deviceGreeting: false, deviceFarewell: false }, devices: [], radioFavorites: [], deviceEndpoint: null } }) : r.continue(),
   );
   await openSection(page, "server");
   await expect(page.getByText("Noch keine eigenen Server")).toBeVisible();
@@ -77,7 +77,7 @@ test("iPhone: Bereichsliste, Tap neben den Text öffnet die Seite, Zurück führ
   const rows = page.getByRole("navigation", { name: "Bereiche" }).getByRole("link");
   await expect(rows).toHaveCount(7);
   for (const row of await rows.all()) expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-  await expect(rows.filter({ hasText: "Sender-Favoriten" })).toBeVisible();
+  await expect(rows.filter({ hasText: "Keine Favoriten" })).toBeVisible();
   await expect(page.getByText(/^\d+ Server, \d+ aktiv$/)).toBeVisible();
 
   const row = page.locator('a[href="#settings/geraete"]');
