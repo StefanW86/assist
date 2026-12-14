@@ -1,8 +1,12 @@
 import { EventEmitter } from "node:events";
+import { readFile } from "node:fs/promises";
 import { createServer, type IncomingMessage } from "node:http";
 import type { Duplex } from "node:stream";
 import WebSocket, { WebSocketServer } from "ws";
+import type { Config } from "../config.ts";
 import type { SettingsStore } from "../settings/store.ts";
+import { MIME } from "../sounds/format.ts";
+import type { SoundStore } from "../sounds/store.ts";
 import { hello, parseDeviceMessage, type DeviceMessage } from "./protocol.ts";
 
 export type DeviceLink = {
@@ -18,16 +22,31 @@ export type DeviceServer = Awaited<ReturnType<typeof startDeviceServer>>;
 
 type Connection = { ws: WebSocket; name: string; connectedSince: string };
 
+/** Adresse des Geräte-Ports, wie Geräte ihn erreichen; ohne DEVICE_BIND oder DEVICE_PORT keine. */
+export const deviceHost = (config: Pick<Config, "deviceBind" | "devicePort">) =>
+  config.deviceBind && config.devicePort ? `${config.deviceBind}:${config.devicePort}` : null;
+
+const SOUND_PATH = /^\/device\/sound\/([^/]+)$/;
+
 const reject = (socket: Duplex, status: string) => {
   socket.write(`HTTP/1.1 ${status}\r\n\r\n`);
   socket.destroy();
 };
 
-/** Separate port for devices: only `GET /device/ws` with `?token=`; never logs URL or token. */
-export async function startDeviceServer(opts: { port: number; settings: SettingsStore; onConnect: (link: DeviceLink) => void }) {
+/**
+ * Separate port for devices: `GET /device/ws` with `?token=` and `GET /device/sound/<file>` (random name is the only protection);
+ * never logs URL or token. Without `sounds` every sound is 404.
+ */
+export async function startDeviceServer(opts: { port: number; settings: SettingsStore; sounds?: Pick<SoundStore, "byFile">; onConnect: (link: DeviceLink) => void }) {
   const connections = new Map<number, Connection>();
   const wss = new WebSocketServer({ noServer: true });
-  const http = createServer((_req, res) => res.writeHead(404).end());
+  const http = createServer(async (req, res) => {
+    const name = req.method === "GET" ? URL.parse(req.url ?? "", "http://device")?.pathname.match(SOUND_PATH)?.[1] : undefined;
+    const sound = name ? opts.sounds?.byFile(name) : null;
+    const data = sound ? await readFile(sound.path).catch(() => null) : null;
+    if (!sound || !data) return void res.writeHead(404).end();
+    res.writeHead(200, { "content-type": MIME[sound.format], "content-length": data.length }).end(data);
+  });
 
   http.on("upgrade", (req: IncomingMessage, socket: Duplex, head: Buffer) => {
     socket.on("error", () => {});
