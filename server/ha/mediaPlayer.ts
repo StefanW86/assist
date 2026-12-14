@@ -1,6 +1,6 @@
 import type { McpClient } from "../mcp/client.ts";
 
-export type PlayerState = { state: string; volumeLevel: number | null; muted: boolean };
+export type PlayerState = { state: string; volumePct: number | null; muted: boolean };
 
 /** HA-Zugriff auf Media Player über ha-mcp. */
 export function mediaPlayer(ha: Pick<McpClient, "callTool">) {
@@ -21,7 +21,7 @@ export function mediaPlayer(ha: Pick<McpClient, "callTool">) {
         const rec = (raw && typeof raw === "object" && "data" in raw ? raw.data : raw) as { state?: string; attributes?: { volume_level?: number; is_volume_muted?: boolean } } | null;
         if (!rec || typeof rec.state !== "string" || rec.state === "unavailable" || rec.state === "unknown") return null;
         const level = rec.attributes?.volume_level;
-        return { state: rec.state, volumeLevel: typeof level === "number" ? level : null, muted: rec.attributes?.is_volume_muted === true };
+        return { state: rec.state, volumePct: typeof level === "number" ? Math.round(level * 100) : null, muted: rec.attributes?.is_volume_muted === true };
       } catch {
         return null;
       }

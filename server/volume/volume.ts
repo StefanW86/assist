@@ -23,14 +23,17 @@ export function createVolume({ ha }: { ha: Pick<McpClient, "callTool"> }) {
     if (!entity) return { error: "no_media_player" };
     const current = await state(entity);
     if (!current) return { error: "unavailable" };
-    const currentPct = current.volumeLevel === null ? null : Math.round(current.volumeLevel * 100);
-    if (req.action === "get") return currentPct === null ? { error: "volume_unknown" } : { volumePct: currentPct, muted: current.muted };
-    if (req.action === "change" && currentPct === null) return { error: "volume_unknown" };
-    if (req.action === "change" && currentPct! < MIN_PCT && req.steps < 0) return { volumePct: currentPct!, muted: current.muted, limited: "min" };
+    const { volumePct, muted } = current;
+    let wanted: number;
+    if (req.action === "set") wanted = req.pct;
+    else if (volumePct === null) return { error: "volume_unknown" };
+    else if (req.action === "get") return { volumePct, muted };
+    else if (volumePct < MIN_PCT && req.steps < 0) return { volumePct, muted, limited: "min" };
+    else wanted = volumePct + req.steps * STEP_PCT;
 
-    const target = clamp(req.action === "set" ? req.pct : currentPct! + req.steps * STEP_PCT);
+    const target = clamp(wanted);
     if (!(await call(entity, "volume_set", { volume_level: target.volumePct / 100 }))) return { error: "ha_failed" };
-    if (current.muted && !(await call(entity, "volume_mute", { is_volume_muted: false }))) return { error: "ha_failed" };
+    if (muted && !(await call(entity, "volume_mute", { is_volume_muted: false }))) return { error: "ha_failed" };
     // Den Zielwert melden statt neu zu lesen: HA meldet den neuen volume_level oft verzögert.
     return { ...target, muted: false };
   };

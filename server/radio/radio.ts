@@ -20,7 +20,7 @@ export function createRadio({ ha, settings, fetch: fetchFn }: Deps) {
     const rec = await state(entity);
     if (!rec) return { state: "unavailable", station: null, volumePct: null };
     const playing = rec.state === "playing";
-    return { state: playing ? "playing" : "idle", station: playing ? (lastStation.get(deviceId) ?? null) : null, volumePct: rec.volumeLevel === null ? null : Math.round(rec.volumeLevel * 100) };
+    return { state: playing ? "playing" : "idle", station: playing ? (lastStation.get(deviceId) ?? null) : null, volumePct: rec.volumePct };
   };
 
   /** Löst das Gerät auf und führt `run` mit seinem Media Player aus. */
