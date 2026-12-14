@@ -421,6 +421,26 @@ describe("Werkzeuge auf dem Geräte-Weg", () => {
     expect(env.schedule.list().map((e) => e.deviceName)).toEqual(["Flur"]);
   });
 
+  it("Radio-Stopp-Satz, auch in zwei Bruchstücken, stoppt den Media Player des Geräts ohne Delegation; andere Sätze nicht", async () => {
+    const env = await setup();
+    const dev = await env.device();
+    const id = env.settings.listDevices()[0].id;
+    env.settings.updateDevice(id, { name: "Küche", enabled: true, mediaPlayer: "media_player.kueche" });
+    const s = await wakeStarted(env, dev);
+    say(s, "Spiele WDR 2");
+    out(s, "Alles klar.");
+    await delay(100);
+    expect(env.haServices).toEqual([]);
+    say(s, "Stoppe die");
+    out(s, "Alles");
+    say(s, "Wiedergabe");
+    out(s, "klar, ich stoppe die Wiedergabe.");
+    await vi.waitFor(() => expect(env.haServices).toEqual([expect.objectContaining({ service: "media_stop", entity_id: "media_player.kueche" })]));
+    dev.send("stop");
+    await vi.waitFor(() => expect(env.records).toHaveLength(1));
+    expect(env.records[0].rounds.flatMap((r) => r.tools.map((t) => t.name))).toEqual(["radio_stop"]);
+  });
+
   it("Proxy-Schreibwerkzeug mit Bestätigung nie → ausgeführt, function_call_output done, genau ein response.create", async () => {
     const { s, srv, mcp } = await withMcp("never");
     const { reply, output, creates } = await delegate(s, fn(`m${srv.id}_artikel_hinzufuegen`, { name: "Milch" }));
