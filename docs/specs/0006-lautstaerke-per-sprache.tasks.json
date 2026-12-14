@@ -1,0 +1,4 @@
+{"spec": "docs/specs/0006-lautstaerke-per-sprache.md", "mode": "small", "tasks": [
+  {"id": "T01", "title": "Werkzeug device_volume", "dependsOn": [], "requirements": ["REQ-01", "REQ-02", "REQ-03", "REQ-04", "REQ-05", "REQ-06", "REQ-07"], "status": "todo", "commit": null, "notes": ""},
+  {"id": "T02", "title": "Neue Skala am ReSpeaker", "dependsOn": [], "requirements": ["REQ-08", "REQ-09", "REQ-10"], "status": "todo", "commit": null, "notes": ""}
+], "closing": {"status": "todo", "notes": ""}}
