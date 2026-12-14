@@ -40,7 +40,7 @@ describe("buildSessionConfig", () => {
     expect(tools).toContainEqual({ type: "web_search" });
     const names = tools.filter((t: any) => t.type === "function").map((t: any) => t.name);
     expect(names.sort()).toEqual(
-      ["alarm_set", "confirm_action", "ha_call_service", "ha_get_state", "device_volume", "ha_search", "radio_play", "radio_status", "radio_stop", "schedule_delete", "schedule_list", "schedule_update", "timer_set"],
+      ["alarm_set", "confirm_action", "device_volume", "ha_call_service", "ha_get_state", "ha_search", "radio_play", "radio_status", "radio_stop", "schedule_delete", "schedule_list", "schedule_update", "timer_set"],
     );
   });
 

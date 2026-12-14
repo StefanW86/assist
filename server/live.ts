@@ -17,6 +17,7 @@ import OpenAI from "openai";
 import type { ServerView, SettingsStore } from "./settings/store.ts";
 import { BACKEND_PROMPT, BACKEND_SERVICES_HINT, HA_TOOL_DEFS, nowLine, type PromptServer, VOICE_PROMPT, VOICE_SERVICES_HINT, withAdditions } from "./prompt.ts";
 import { RADIO_TOOL_DEFS } from "./radio/tools.ts";
+import { VOLUME_TOOL_DEFS } from "./volume/tools.ts";
 import { SCHEDULE_TOOL_DEFS } from "./schedule/tools.ts";
 
 export interface LiveClient {
@@ -49,7 +50,7 @@ export function buildSessionConfig(extras: SessionExtras): object {
       responses: {
         model: extras.backendModel,
         instructions: `${nowLine(extras.now ?? Date.now())}\n\n${withAdditions(BACKEND_PROMPT, BACKEND_SERVICES_HINT, extras)}`,
-        tools: [{ type: "web_search" }, ...HA_TOOL_DEFS, ...SCHEDULE_TOOL_DEFS, ...RADIO_TOOL_DEFS, ...(extras.tools ?? []), ...extras.servers.filter((s) => s.mode === "direct").map(mcpTool)],
+        tools: [{ type: "web_search" }, ...HA_TOOL_DEFS, ...SCHEDULE_TOOL_DEFS, ...RADIO_TOOL_DEFS, ...VOLUME_TOOL_DEFS, ...(extras.tools ?? []), ...extras.servers.filter((s) => s.mode === "direct").map(mcpTool)],
         tool_choice: "auto",
       },
     },

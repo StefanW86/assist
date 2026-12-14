@@ -130,7 +130,7 @@ describe("device_volume Fehler", () => {
   it("unbekannter Raum: unknown_device mit devices; zwei Geräte ohne Raum und Kontext: device_required", async () => {
     const { call } = setup({ devices: ["Küche", "Flur"] });
     expect(await call({ action: "get", device: "Keller" })).toEqual({ error: "unknown_device", devices: ["Flur", "Küche"] });
-    expect(await call({ action: "get" }, undefined)).toEqual({ error: "device_required", devices: ["Flur", "Küche"] });
+    expect(await call({ action: "get" }, {})).toEqual({ error: "device_required", devices: ["Flur", "Küche"] });
   });
 
   it("genannter Raum gilt vor dem sprechenden Gerät", async () => {

@@ -2,7 +2,7 @@ export type TargetDevice = { id: number; name: string };
 export type DeviceError = { error: "device_required" | "unknown_device"; devices: string[] };
 
 /** Zielgerät: genannter Name (ohne Beachtung der Großschreibung), sonst das sprechende, sonst das einzige Gerät. */
-export function resolveDevice(devices: TargetDevice[], name: unknown, speakingId?: number): { device: TargetDevice } | DeviceError {
+export function resolveDevice<T extends TargetDevice>(devices: T[], name: unknown, speakingId?: number): { device: T } | DeviceError {
   const names = devices.map((d) => d.name);
   if (name !== undefined && name !== null && name !== "") {
     const wanted = String(name).toLowerCase();
