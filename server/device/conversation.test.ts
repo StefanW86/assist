@@ -853,7 +853,8 @@ describe("Verabschiedung am Gerät", () => {
     await vi.waitFor(() => expect(closed(s)).toBe(true), { timeout: 3000 });
     expect(dev.msgs.slice(idx).some((m) => m.audio && isLoud(m.audio))).toBe(true);
     await vi.waitFor(() => expect(env.records.map((r) => r.endReason)).toEqual(["stop"]));
-  });
+    // wartet real rund 4,7 s; die Vorgabe von 5 s reißt in der CI
+  }, 15_000);
 
   it("keine Ausgabe binnen der Startgrenze → Ende; Ausgabe über die Höchstdauer → interrupt stopped und Ende", async () => {
     const limits = { farewellLimits: { startMs: 300, maxMs: 600 } };
