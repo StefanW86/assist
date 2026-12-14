@@ -175,7 +175,17 @@ export function RadioPanel({ onUnauthorized }: { onUnauthorized: () => void }) {
               ))}
             </ul>
           </section>
-        ) : null)}
+        ) : (
+          <section className="space-y-3">
+            <SectionTitle>Radio</SectionTitle>
+            <p className="text-sm text-muted-foreground">
+              Radio läuft auf einem Gerät.{" "}
+              <a href="#settings/geraete" className={link}>
+                Gerät hinzufügen
+              </a>
+            </p>
+          </section>
+        ))}
     </div>
   );
 }
