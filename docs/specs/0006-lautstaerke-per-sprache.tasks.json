@@ -1,4 +1,4 @@
 {"spec": "docs/specs/0006-lautstaerke-per-sprache.md", "mode": "small", "tasks": [
   {"id": "T01", "title": "Werkzeug device_volume", "dependsOn": [], "requirements": ["REQ-01", "REQ-02", "REQ-03", "REQ-04", "REQ-05", "REQ-06", "REQ-07"], "status": "done", "commit": "304f510", "notes": "get ohne volume_level meldet ebenfalls volume_unknown (Spec nennt nur change). resolveDevice ist jetzt generisch, damit mediaPlayer am Ziel ankommt."},
-  {"id": "T02", "title": "Neue Skala am ReSpeaker", "dependsOn": [], "requirements": ["REQ-08", "REQ-09", "REQ-10", "REQ-11", "REQ-12"], "status": "todo", "commit": null, "notes": ""}
+  {"id": "T02", "title": "Neue Skala am ReSpeaker", "dependsOn": [], "requirements": ["REQ-08", "REQ-09", "REQ-10", "REQ-11", "REQ-12"], "status": "done", "commit": "f28248f", "notes": "esphome config 2026.11.3 gültig. Zusätzlich nötig: XVF3800-Firmware auf v1.1.0 (md5 e0accab3…), da 2026.12.5 die v1.0.9-Datei nicht mehr enthält (404); Gerät flasht sie beim Start. Kein Testcommit: Prüfung per grep/esphome config, nichts ins Repo laut Spec."}
 ], "closing": {"status": "todo", "notes": ""}}
