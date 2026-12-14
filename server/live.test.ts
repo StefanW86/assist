@@ -35,12 +35,12 @@ describe("buildSessionConfig", () => {
     expect(s.delegation.responses.instructions).toContain("confirm_action");
   });
 
-  it("enthaelt web_search, die vier HA-Tools und die neun Timer-, Wecker- und Radio-Tools", () => {
+  it("enthaelt web_search, die vier HA-Tools und die Timer-, Wecker-, Radio- und Lautstärke-Tools", () => {
     const tools = s.delegation.responses.tools;
     expect(tools).toContainEqual({ type: "web_search" });
     const names = tools.filter((t: any) => t.type === "function").map((t: any) => t.name);
     expect(names.sort()).toEqual(
-      ["alarm_set", "confirm_action", "ha_call_service", "ha_get_state", "ha_search", "radio_play", "radio_status", "radio_stop", "radio_volume", "schedule_delete", "schedule_list", "schedule_update", "timer_set"],
+      ["alarm_set", "confirm_action", "ha_call_service", "ha_get_state", "device_volume", "ha_search", "radio_play", "radio_status", "radio_stop", "schedule_delete", "schedule_list", "schedule_update", "timer_set"],
     );
   });
 
@@ -261,5 +261,11 @@ describe("VOICE_PROMPT: Radio", () => {
     expect(VOICE_PROMPT).toMatch(/Radio[^\n]*starten, stoppen[^\n]*lauter oder leiser/);
     expect(VOICE_PROMPT).toMatch(/Das Backend kann[^\n]*Radio/);
     expect(VOICE_PROMPT).toMatch(/Sage nie, dass du etwas startest, stoppst oder schaltest, ohne <\|SpawnThinking\|>/);
+  });
+
+  it("Backend: Lautstärke nur mit device_volume, radio_volume gibt es nicht", () => {
+    expect(BACKEND_PROMPT).toMatch(/Lautstärke nur mit device_volume, nie mit ha_call_service/);
+    expect(BACKEND_PROMPT).toMatch(/„lauter“[^\n]*change[^\n]*1/);
+    expect(BACKEND_PROMPT).not.toContain("radio_volume");
   });
 });

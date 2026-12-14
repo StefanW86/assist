@@ -34,11 +34,9 @@ describe("Radio-Werkzeuge", () => {
     expect(await tools.callTool("radio_status", {})).toEqual({ error: "device_required", devices: ["Flur", "Küche"] });
   });
 
-  it("radio_volume, radio_status und radio_stop liefern den Zustand", async () => {
+  it("radio_status und radio_stop liefern den Zustand", async () => {
     const { tools, ids, ha } = setup("media_player.kueche");
     const ctx = { deviceId: ids["Küche"] };
-    expect(await tools.callTool("radio_volume", { volume_pct: 30 }, ctx)).toEqual({ state: "playing", station: null, volume_pct: 30, device: "Küche" });
-    expect(ha.callTool).toHaveBeenCalledWith("ha_call_service", expect.objectContaining({ service: "volume_set", data: { volume_level: 0.3 } }));
     expect(await tools.callTool("radio_status", { device: "Küche" })).toMatchObject({ state: "playing", volume_pct: 30 });
     expect(await tools.callTool("radio_stop", {}, ctx)).toMatchObject({ state: "playing", device: "Küche" });
     expect(ha.callTool).toHaveBeenCalledWith("ha_call_service", expect.objectContaining({ service: "media_stop" }));

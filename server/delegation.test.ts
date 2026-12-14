@@ -250,11 +250,12 @@ describe("createDelegationHandler: Aufrufe messen", () => {
 
 describe("toolPath", () => {
   it("kennt die Timer-, Wecker- und Radio-Werkzeuge, sonst nichts", () => {
-    for (const name of ["timer_set", "alarm_set", "schedule_list", "schedule_update", "schedule_delete", "radio_play", "radio_stop", "radio_status", "radio_volume"]) {
+    for (const name of ["timer_set", "alarm_set", "schedule_list", "schedule_update", "schedule_delete", "radio_play", "radio_stop", "radio_status", "device_volume"]) {
       expect(toolPath(name)).toBe(`/api/tools/${name}`);
     }
     expect(toolPath("timer_set/../transcript")).toBeUndefined();
     expect(toolPath("unknown")).toBeUndefined();
+    expect(toolPath("radio_volume")).toBeUndefined();
   });
 });
 
