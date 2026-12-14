@@ -3,6 +3,7 @@ import { addUsage, createDelegationHandler, createTranscript, DELEGATION_CREATED
 import { sessionFromSettings } from "../live.ts";
 import { type LiveEnd, openLiveSession } from "../live-ws.ts";
 import { FAREWELL_PROMPT, greetingPrompt, speakerHint } from "../prompt.ts";
+import { isRadioStop } from "../radio/intent.ts";
 import type { SettingsStore } from "../settings/store.ts";
 import { createStopDetector } from "../stopWords.ts";
 import type { Tools } from "../tools.ts";
@@ -94,6 +95,7 @@ export function createConversations({
     let farewell: EndReason | null = null;
     let farewellTimer: NodeJS.Timeout | undefined;
     let userSpoke = false;
+    let lastUtterance = "";
     let silentSince: number | null = null;
     let lastLoudInputAt: number | null = null;
     let idleTimer: NodeJS.Timeout | undefined;
@@ -219,7 +221,15 @@ export function createConversations({
       if (farewell) return;
       if (!final) return stopWord.text(text);
       tools.addUtterance(text);
-      addRound(text);
+      const r = addRound(text);
+      // Live zerlegt einen Satz bei laufender Musik oft in zwei Äußerungen.
+      const heard = `${lastUtterance} ${text}`;
+      lastUtterance = text;
+      if (isRadioStop(heard)) {
+        lastUtterance = "";
+        const at = now();
+        void tools.callTool("radio_stop", {}, { deviceId: link.device.id }).then(() => r.tools.push({ name: "radio_stop", ms: now() - at }));
+      }
     });
     const assistant = createTranscript(OUTPUT_TRANSCRIPT_DELTA, [INPUT_TRANSCRIPT_DELTA, SESSION_CLOSED], (text, final) => {
       if (!final) return;
