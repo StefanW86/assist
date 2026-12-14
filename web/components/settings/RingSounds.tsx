@@ -176,7 +176,10 @@ export function RingSounds({
         </Field>
         <Field id="sound-file" label="Datei" error={errors.file} hint="FLAC, MP3 oder WAV, höchstens 2 MB.">
           <div className="flex items-center gap-3">
-            <input ref={picker} type="file" accept=".flac,.mp3,.wav,audio/*" className="hidden" onChange={(e) => setFile(e.target.files?.[0])} />
+            <input ref={picker} type="file" accept=".flac,.mp3,.wav,audio/*" className="hidden" onChange={(e) => {
+                setFile(e.target.files?.[0]);
+                e.target.value = "";
+              }} />
             <Button id="sound-file" type="button" variant="outline" className="h-11" onClick={() => picker.current?.click()}>
               Datei wählen
             </Button>

@@ -52,10 +52,16 @@ export function createRadio({ ha, settings, fetch: fetchFn }: Deps) {
         if ("error" in station) return { error: station.error };
         if (!(await call(entity, "play_media", { media_content_id: station.url, media_content_type: "music" }))) return { error: "ha_failed" };
         lastStation.set(deviceId, station.name);
-        return statusOf(deviceId, entity);
+        // HA meldet direkt nach play_media oft noch nicht „playing“; nur die Lautstärke stammt aus dem gelesenen Zustand.
+        const { volumePct } = await statusOf(deviceId, entity);
+        return { state: "playing", station: station.name, volumePct };
       }),
     stop: (deviceId: number) =>
-      withPlayer(deviceId, async (entity) => ((await call(entity, "media_stop")) ? statusOf(deviceId, entity) : { error: "ha_failed" })),
+      withPlayer(deviceId, async (entity) => {
+        if (!(await call(entity, "media_stop"))) return { error: "ha_failed" };
+        lastStation.delete(deviceId);
+        return statusOf(deviceId, entity);
+      }),
     setVolume: (deviceId: number, pct: number) =>
       withPlayer(deviceId, async (entity) => {
         if (!Number.isFinite(pct) || pct < 0 || pct > 100) return { error: "invalid_volume" };

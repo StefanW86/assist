@@ -80,7 +80,7 @@ export function stateText(
   e: Pick<Entry, "state" | "lastAt">,
   nowMs: number,
 ): string {
-  if (e.state === "missed") return "verpasst · Gerät nicht verbunden";
+  if (e.state === "missed") return "verpasst";
   if (e.state !== "rang") return "";
   const min = Math.floor((nowMs - Date.parse(e.lastAt!)) / 60_000);
   return min < 1

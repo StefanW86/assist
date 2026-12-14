@@ -93,8 +93,9 @@ export function scheduleTools({ schedule, settings, now }: Deps): Record<string,
               name,
               time: (args.time as string | undefined) ?? old.time!,
               weekdays: (args.weekdays as number[] | undefined) ?? old.weekdays,
-              date: (args.date as string | undefined) ?? old.date ?? undefined,
-              enabled: (args.enabled as boolean | undefined) ?? old.enabled,
+              // Neue Uhrzeit ohne Datum: nächstes Vorkommen statt altem Datum.
+              date: (args.date as string | undefined) ?? (args.time === undefined ? (old.date ?? undefined) : undefined),
+              enabled: args.enabled as boolean | undefined,
             };
       return answer(schedule.update(old.id, input));
     },

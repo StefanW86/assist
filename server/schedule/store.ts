@@ -61,6 +61,7 @@ function toEntry({ weekdays: w, enabled, lastResult, ...row }: Row): Entry {
 /** Validates an input and computes its next due time; recurring alarms default to enabled. */
 function plan(input: Input, now: number, deviceExists: (id: number) => boolean): { fields: Fields } | { errors: Record<string, string> } {
   const errors: Record<string, string> = {};
+  if (input.kind !== "timer" && input.kind !== "alarm") return { errors: { kind: "Ungültige Art." } };
   const name = input.name ?? "";
   if (typeof name !== "string" || name.length > MAX_NAME) errors.name = `Höchstens ${MAX_NAME} Zeichen.`;
   if (!Number.isInteger(input.deviceId) || !deviceExists(input.deviceId)) errors.deviceId = "Gerät nicht gefunden.";
@@ -127,7 +128,8 @@ export function openScheduleStore(file: string, now: () => number) {
     update(id: number, input: Input): Result | null {
       const old = row(id);
       if (!old || old.kind !== input.kind || (!old.weekdays && !old.dueAt)) return null;
-      const p = plan(input, now(), deviceExists);
+      // Fehlt `enabled`, bleibt der bisherige Wert des Weckers.
+      const p = plan(input.kind === "alarm" ? { ...input, enabled: input.enabled ?? old.enabled === 1 } : input, now(), deviceExists);
       if ("errors" in p) return p;
       // Nur eine geänderte Dauer startet einen laufenden Timer neu.
       const f = input.kind === "timer" && old.durationS === input.durationS ? { ...p.fields, dueAt: old.dueAt } : p.fields;
