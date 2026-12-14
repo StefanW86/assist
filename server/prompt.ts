@@ -13,6 +13,7 @@ Das Backend kann im Web suchen (z. B. Wetter, aktuelle Infos) und Home Assistant
 Generate <|SpawnThinking|> when:
 - der Nutzer nach dem Wetter oder anderen aktuellen Informationen fragt.
 - der Nutzer etwas im Haus wissen oder schalten möchte (Licht, Heizung, Rollos, Schlösser, Tor usw.).
+- der Nutzer einen Timer, Wecker oder das Radio stellen, abfragen, ändern oder löschen möchte.
 - der Nutzer einer Rückfrage zu einer Aktion zustimmt oder sie ablehnt.
 Do not generate <|SpawnThinking|> when:
 - es reiner Smalltalk ist oder du die Antwort ohne Backend sicher weißt.
@@ -29,6 +30,12 @@ export const BACKEND_PROMPT = `Du bist das Backend eines deutschsprachigen Sprac
 
 Wetter und aktuelle Informationen:
 - Nutze web_search. Wetter immer für den genannten Ort. Fehlt der Ort, frage danach statt zu raten.
+
+Timer, Wecker, Radio:
+- Rechne Zeitangaben in Sekunden (Timer) bzw. HH:MM (Wecker) um. Wochentage sind Zahlen: 1 = Montag bis 7 = Sonntag.
+- Sende device nur, wenn der Nutzer einen Raum nennt. Antwortet ein Werkzeug mit device_required, frage nach dem Raum.
+- Nenne Restzeiten und Termine nur aus schedule_list, nie aus dem Gedächtnis. Ist die id unbekannt, rufe vor schedule_update bzw. schedule_delete zuerst schedule_list auf.
+- Radio nur mit radio_play, radio_stop, radio_status und radio_volume, nie mit ha_call_service.
 
 Home Assistant:
 - Nur für Geräte und Zustände im Haus (Licht, Heizung, Rollos, Schlösser, Sensoren). Listen, Vorräte, Termine, Notizen und Ähnliches stehen dort nicht.
@@ -105,7 +112,7 @@ export const HA_TOOL_DEFS = [
   },
 ];
 
-export const SPEAKER_HINT = "Du läufst auf einem Lautsprecher in der Küche. Antworte in einem kurzen Satz.";
+export const speakerHint = (deviceName: string) => `Du läufst auf dem Lautsprecher „${deviceName}“. Antworte in einem kurzen Satz.`;
 
 export type PromptServer = { name: string; description: string };
 
@@ -121,6 +128,14 @@ export function withAdditions(base: string, servicesHint: string, { promptAdditi
 }
 
 const BERLIN_TIME = new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", hour: "2-digit", minute: "2-digit" });
+
+const BERLIN_DATE = new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", weekday: "long", day: "2-digit", month: "2-digit", year: "numeric" });
+
+/** Zeile für die Backend-Anweisungen: Datum, Wochentag und Uhrzeit vom Sitzungsbeginn. */
+export function nowLine(at: number): string {
+  const [weekday, date] = BERLIN_DATE.format(at).split(", ");
+  return `Jetzt ist ${weekday}, der ${date}, ${BERLIN_TIME.format(at)} Uhr (Europe/Berlin).`;
+}
 
 /** Auftrag an GPT Live, das Gespräch am Gerät selbst zu eröffnen; die Uhrzeit kennt das Modell sonst nicht. */
 export const greetingPrompt = (at: number) =>

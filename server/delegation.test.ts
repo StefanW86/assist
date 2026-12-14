@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createDelegationHandler, createTranscript } from "./delegation.ts";
+import { createDelegationHandler, createTranscript, toolPath } from "./delegation.ts";
 
 const call = (name: string, args: string, call_id = "c1") => ({
   type: "response.event",
@@ -245,6 +245,16 @@ describe("createDelegationHandler: Aufrufe messen", () => {
     await m.handle(inner("response.output_item.done", { type: "message", id: "n1" }));
     await m.handle(inner("response.output_item.done", { type: "mcp_call", id: "x9", server_label: "m5", name: "a" }));
     expect(m.calls).toEqual([]);
+  });
+});
+
+describe("toolPath", () => {
+  it("kennt die Timer-, Wecker- und Radio-Werkzeuge, sonst nichts", () => {
+    for (const name of ["timer_set", "alarm_set", "schedule_list", "schedule_update", "schedule_delete", "radio_play", "radio_stop", "radio_status", "radio_volume"]) {
+      expect(toolPath(name)).toBe(`/api/tools/${name}`);
+    }
+    expect(toolPath("timer_set/../transcript")).toBeUndefined();
+    expect(toolPath("unknown")).toBeUndefined();
   });
 });
 

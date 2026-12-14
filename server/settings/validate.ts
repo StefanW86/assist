@@ -73,9 +73,8 @@ export function validateServer(
   const errors: FieldErrors = {};
 
   const name = text(b.name);
-  if (!name || name.length > 40) errors.name = "Bitte einen Namen angeben (höchstens 40 Zeichen).";
-  else if (otherNames.some((n) => n.toLowerCase() === name.toLowerCase()))
-    errors.name = "Es gibt schon einen Server mit diesem Namen.";
+  const nameErr = nameError(name, otherNames, "einen Server");
+  if (nameErr) errors.name = nameErr;
   const url = parseHttpUrl(b.url);
   if (!url) errors.url = URL_ERROR;
   const description = text(b.description);
@@ -122,8 +121,26 @@ export function validateLive(input: unknown): { ok: true; value: LiveSettings } 
   return { ok: true, value: b as LiveSettings };
 }
 
+/** Name (bereits getrimmt): 1 bis 40 Zeichen, ohne Beachtung der Großschreibung eindeutig; `noun` im Akkusativ („einen Server“). */
+function nameError(name: string, otherNames: string[], noun: string): string | null {
+  if (!name || name.length > 40) return "Bitte einen Namen angeben (höchstens 40 Zeichen).";
+  return otherNames.some((o) => o.toLowerCase() === name.toLowerCase()) ? `Es gibt schon ${noun} mit diesem Namen.` : null;
+}
+
 export function validateDeviceName(name: unknown, otherNames: string[]): string | null {
-  const n = typeof name === "string" ? name.trim() : "";
-  if (!n || n.length > 40) return "Bitte einen Namen angeben (höchstens 40 Zeichen).";
-  return otherNames.some((o) => o.toLowerCase() === n.toLowerCase()) ? "Es gibt schon ein Gerät mit diesem Namen." : null;
+  return nameError(typeof name === "string" ? name.trim() : "", otherNames, "ein Gerät");
+}
+
+export const MEDIA_PLAYER_ERROR = "Format: media_player.name";
+export const isMediaPlayer = (v: unknown): v is string => typeof v === "string" && /^media_player\.[a-z0-9_]+$/.test(v);
+
+export function validateFavorite(input: unknown, otherNames: string[]): { ok: true; value: { name: string; url: string } } | { ok: false; errors: FieldErrors } {
+  const b = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
+  const name = typeof b.name === "string" ? b.name.trim() : "";
+  const url = typeof b.url === "string" ? b.url.trim() : "";
+  const errors: FieldErrors = {};
+  const nameErr = nameError(name, otherNames, "einen Favoriten");
+  if (nameErr) errors.name = nameErr;
+  if (!/^https?:\/\//.test(url) || url.length > 500) errors.url = "Adresse muss mit http:// oder https:// beginnen.";
+  return Object.keys(errors).length ? { ok: false, errors } : { ok: true, value: { name, url } };
 }

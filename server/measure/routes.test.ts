@@ -7,6 +7,8 @@ import { createConversations } from "../device/conversation.ts";
 import { startDeviceServer } from "../device/server.ts";
 import { ConfirmationStore } from "../ha/guard.ts";
 import { openSettingsStore } from "../settings/store.ts";
+import { createRadio } from "../radio/radio.ts";
+import { openScheduleStore } from "../schedule/store.ts";
 import { createTools } from "../tools.ts";
 import { openMeasureStore } from "./store.ts";
 
@@ -35,7 +37,7 @@ async function setup() {
     sessionSecret: "s3cret",
   } as unknown as Config;
   const ha = { callTool: async (_n: string, args: Record<string, unknown>) => ({ entity_id: args.entity_id, state: "locked" }) };
-  const tools = createTools({ ha, config, settings, store: new ConfirmationStore(Date.now) });
+  const tools = createTools({ ha, config, settings, store: new ConfirmationStore(Date.now), schedule: openScheduleStore(":memory:", Date.now), radio: createRadio({ ha, settings }) });
   const conversations = createConversations({ settings, config, tools, onEnd: (r) => measure.add({ source: "device", ...r }) });
   cleanup.push(() => conversations.closeAll("shutdown"));
   const devices = await startDeviceServer({ port: 0, settings, onConnect: conversations.attach });

@@ -2,17 +2,20 @@ import { Hono } from "hono";
 import type { SettingsStore } from "./store.ts";
 import { testConnection } from "../mcp/test-connection.ts";
 import type { Config } from "../config.ts";
-import { parseHttpUrl, URL_ERROR, validateDeviceName, validateLive, validatePrompt, validateServer } from "./validate.ts";
+import { deviceHost } from "../device/server.ts";
+import type { SoundStore } from "../sounds/store.ts";
+import { isMediaPlayer, MEDIA_PLAYER_ERROR, parseHttpUrl, URL_ERROR, validateFavorite, validateDeviceName, validateLive, validatePrompt, validateServer } from "./validate.ts";
 
-export function settingsRoutes(store: SettingsStore, config: Config, onDeviceChanged: (id: number) => void = () => {}): Hono {
+export function settingsRoutes(store: SettingsStore, config: Config, sounds: Pick<SoundStore, "list" | "tones">, onDeviceChanged: (id: number) => void = () => {}): Hono {
   const r = new Hono();
   const otherNames = (id?: number) => store.listServers().filter((s) => s.id !== id).map((s) => s.name);
 
   const otherDeviceNames = (id?: number) => store.listDevices().filter((d) => d.id !== id).map((d) => d.name);
-  const deviceEndpoint = config.deviceBind && config.devicePort ? `ws://${config.deviceBind}:${config.devicePort}/device/ws` : null;
+  const host = deviceHost(config);
+  const deviceEndpoint = host ? `ws://${host}/device/ws` : null;
 
   r.get("/settings", (c) =>
-    c.json({ prompt: store.getPrompt(), servers: store.listServers(), live: store.getLive(), devices: store.listDevices(), deviceEndpoint }),
+    c.json({ prompt: store.getPrompt(), servers: store.listServers(), live: store.getLive(), devices: store.listDevices(), radioFavorites: store.listFavorites(), deviceEndpoint, ringSounds: sounds.list(), ringTones: sounds.tones() }),
   );
 
   r.put("/settings/live", async (c) => {
@@ -46,7 +49,9 @@ export function settingsRoutes(store: SettingsStore, config: Config, onDeviceCha
     const body = await c.req.json().catch(() => null);
     const error = validateDeviceName(body?.name, otherDeviceNames(id));
     if (error || typeof body.enabled !== "boolean") return c.json({ errors: { [error ? "name" : "enabled"]: error ?? "Ungültiger Wert." } }, 400);
-    const device = store.updateDevice(id, { name: body.name.trim(), enabled: body.enabled });
+    const mediaPlayer = body.mediaPlayer === "" ? null : body.mediaPlayer;
+    if (mediaPlayer !== undefined && mediaPlayer !== null && !isMediaPlayer(mediaPlayer)) return c.json({ errors: { mediaPlayer: MEDIA_PLAYER_ERROR } }, 400);
+    const device = store.updateDevice(id, { name: body.name.trim(), enabled: body.enabled, mediaPlayer });
     if (!body.enabled) onDeviceChanged(id);
     return c.json(device);
   });
@@ -57,6 +62,22 @@ export function settingsRoutes(store: SettingsStore, config: Config, onDeviceCha
     onDeviceChanged(id);
     return c.body(null, 204);
   });
+
+  const otherFavoriteNames = (id?: number) => store.listFavorites().filter((f) => f.id !== id).map((f) => f.name);
+
+  r.post("/settings/radio/favorites", async (c) => {
+    const res = validateFavorite(await c.req.json().catch(() => null), otherFavoriteNames());
+    return res.ok ? c.json(store.createFavorite(res.value), 201) : c.json({ errors: res.errors }, 400);
+  });
+
+  r.put("/settings/radio/favorites/:id", async (c) => {
+    const id = Number(c.req.param("id"));
+    if (!store.listFavorites().some((f) => f.id === id)) return c.body(null, 404);
+    const res = validateFavorite(await c.req.json().catch(() => null), otherFavoriteNames(id));
+    return res.ok ? c.json(store.updateFavorite(id, res.value)) : c.json({ errors: res.errors }, 400);
+  });
+
+  r.delete("/settings/radio/favorites/:id", (c) => c.body(null, store.deleteFavorite(Number(c.req.param("id"))) ? 204 : 404));
 
   r.put("/settings/prompt", async (c) => {
     const body = await c.req.json().catch(() => null);

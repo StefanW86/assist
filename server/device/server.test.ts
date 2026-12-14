@@ -1,9 +1,11 @@
+import { readdirSync } from "node:fs";
 import { request } from "node:http";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import WebSocket from "ws";
 import { createApp } from "../app.ts";
 import type { Config } from "../config.ts";
 import { openSettingsStore, type SettingsStore } from "../settings/store.ts";
+import { FLAC, MP3, soundEnv } from "../testing/sounds.ts";
 import { startDeviceServer, type DeviceServer } from "./server.ts";
 
 const KEY = "ab".repeat(32);
@@ -96,6 +98,21 @@ describe("Geräte-Port", () => {
     expect(server.status()).toHaveLength(1);
   });
 
+  it("send(id, text) erreicht das verbundene Gerät, sonst false", async () => {
+    const { settings, server, url } = await setup();
+    const { device, token } = settings.createDevice("Küche");
+    expect(server.send(device.id, "x")).toBe(false);
+    const c = await connect(url(token));
+    await c.first;
+    const next = new Promise<string>((r) => c.ws.once("message", (d) => r(String(d))));
+    expect(server.send(device.id, '{"type":"ring"}')).toBe(true);
+    expect(await next).toBe('{"type":"ring"}');
+    expect(server.send(device.id + 99, "x")).toBe(false);
+    c.ws.close();
+    await c.closed;
+    await vi.waitFor(() => expect(server.send(device.id, "x")).toBe(false));
+  });
+
   it("disconnect(id) trennt", async () => {
     const { settings, server, url } = await setup();
     const { device, token } = settings.createDevice("Küche");
@@ -163,5 +180,45 @@ describe("Geräte-Port", () => {
     const res = await app.request("/device/ws", { headers: { connection: "Upgrade", upgrade: "websocket" } });
     expect(res.status).not.toBe(101);
     expect((await app.request("/api/settings")).status).toBe(401);
+  });
+});
+
+function httpGet(port: number, method: string, path: string): Promise<{ status: number; type?: string; length?: string; body: Buffer }> {
+  return new Promise((resolve, reject) => {
+    const req = request({ host: "127.0.0.1", port, method, path }, (res) => {
+      const chunks: Buffer[] = [];
+      res.on("data", (c) => chunks.push(c));
+      res.on("end", () => resolve({ status: res.statusCode!, type: res.headers["content-type"], length: res.headers["content-length"], body: Buffer.concat(chunks) }));
+    });
+    req.on("error", reject);
+    req.end();
+  });
+}
+
+describe("Geräte-Port: Töne", () => {
+  async function soundSetup() {
+    const env = soundEnv();
+    cleanup.push(env.close);
+    const server = await startDeviceServer({ port: 0, settings: env.settings, sounds: env.sounds, onConnect: () => {} });
+    cleanup.push(() => server.close());
+    env.sounds.add("Gong", MP3);
+    env.sounds.add("Glocke", FLAC);
+    const files = readdirSync(env.soundDir);
+    return { env, server, mp3: files.find((f) => f.endsWith(".mp3"))!, flac: files.find((f) => f.endsWith(".flac"))! };
+  }
+
+  it("liefert vorhandene Töne ohne Token mit Typ und Länge", async () => {
+    const { server, mp3, flac } = await soundSetup();
+    const res = await httpGet(server.port, "GET", `/device/sound/${mp3}`);
+    expect(res).toEqual({ status: 200, type: "audio/mpeg", length: String(MP3.length), body: MP3 });
+    expect((await httpGet(server.port, "GET", `/device/sound/${flac}`)).type).toBe("audio/flac");
+  });
+
+  it("unbekannte Namen, Pfade, andere Methoden → 404; /device/ws verlangt weiter das Token", async () => {
+    const { server, mp3 } = await soundSetup();
+    const paths = ["/device/sound/unbekannt.mp3", "/device/sound/../assist.db", "/device/sound/%2e%2e%2fassist.db", "/device/sound/", `/device/sound/${mp3}/x`, "/"];
+    for (const p of paths) expect((await httpGet(server.port, "GET", p)).status, p).toBe(404);
+    expect((await httpGet(server.port, "POST", `/device/sound/${mp3}`)).status).toBe(404);
+    await expect(connect(`ws://127.0.0.1:${server.port}/device/ws`)).rejects.toThrow("status 401");
   });
 });

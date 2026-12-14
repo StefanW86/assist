@@ -2,6 +2,7 @@ import { Plus, Smartphone } from "lucide-react";
 import { useState } from "react";
 import { ConfirmDialog } from "@/components/settings/ConfirmDialog";
 import { DeviceAddressDialog } from "@/components/settings/DeviceAddressDialog";
+import { MediaPlayerField } from "@/components/settings/MediaPlayerField";
 import { Field } from "@/components/settings/Field";
 import { SectionTitle } from "@/components/settings/SectionTitle";
 import { Button } from "@/components/ui/button";
@@ -127,6 +128,7 @@ export function DeviceList({ initial, endpoint, onUnauthorized }: { initial: Dev
                   <Switch aria-label={`${d.name} aktiv`} checked={d.enabled} onCheckedChange={(on) => toggle(d, on)} />
                 </div>
               )}
+              {!renaming && <MediaPlayerField device={d} onSaved={(updated) => setDevices((all) => all.map((x) => (x.id === d.id ? updated : x)))} onUnauthorized={onUnauthorized} />}
               <div className="flex gap-2">
                 <Button variant="outline" className="h-11 flex-1" aria-label={`${d.name} umbenennen`} onClick={() => setRenaming({ id: d.id, name: d.name })}>
                   Umbenennen

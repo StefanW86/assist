@@ -1,12 +1,17 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import WebSocket from "ws";
+import { mkdtempSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { AddressInfo } from "node:net";
 import { FAKE_LIVE_KEY, type FakeLive, type FakeSession, type LiveEvent, startFakeLive } from "../../e2e/fixtures/live-server.ts";
 import { startMcpFixture } from "../../e2e/fixtures/mcp-server.ts";
 import type { Config } from "../config.ts";
 import { ConfirmationStore } from "../ha/guard.ts";
 import { openLiveSession } from "../live-ws.ts";
+import { createRadio } from "../radio/radio.ts";
+import { openScheduleStore } from "../schedule/store.ts";
 import { openSettingsStore } from "../settings/store.ts";
 import type { LiveSettings } from "../settings/validate.ts";
 import { createTools } from "../tools.ts";
@@ -30,8 +35,12 @@ type Msg = { at: number; text?: Record<string, unknown>; audio?: Buffer };
 async function setup(opts: { sessionMaxS?: number; live?: Partial<LiveSettings>; farewellLimits?: { startMs: number; maxMs: number }; openLive?: typeof openLiveSession; now?: () => number; haDelayMs?: number } = {}) {
   const fake: FakeLive = await startFakeLive();
   cleanup.push(() => fake.close());
-  const settings = openSettingsStore(":memory:", KEY);
+  const dir = mkdtempSync(join(tmpdir(), "assist-conversation-"));
+  cleanup.push(() => rmSync(dir, { recursive: true, force: true }));
+  const settings = openSettingsStore(join(dir, "assist.db"), KEY);
   cleanup.push(() => settings.close());
+  const schedule = openScheduleStore(join(dir, "assist.db"), Date.now);
+  cleanup.push(() => schedule.close());
   settings.setLive({ ...settings.getLive(), model: "gpt-live-1", backendModel: "gpt-6-sol", followUpS: FOLLOW_UP_S, sessionMaxS: opts.sessionMaxS ?? 60, ...opts.live });
   const config = { openaiApiKey: FAKE_LIVE_KEY, liveWsUrl: fake.url, liveBackendModel: "m", haConfirmEntities: [], haEntityAllowlist: null } as unknown as Config;
   const records: ConversationRecord[] = [];
@@ -46,7 +55,7 @@ async function setup(opts: { sessionMaxS?: number; live?: Partial<LiveSettings>;
       return { success: true };
     },
   };
-  const real = createTools({ ha, config, settings, store: new ConfirmationStore(() => Date.now() + clock.offset) });
+  const real = createTools({ ha, config, settings, store: new ConfirmationStore(() => Date.now() + clock.offset), schedule, radio: createRadio({ ha, settings }) });
   const loads: Promise<unknown>[] = [];
   const tools = { ...real, loadSession: () => (loads.push(real.loadSession()), loads.at(-1) as ReturnType<typeof real.loadSession>) };
   const conversations = createConversations({ settings, config, tools, openLive: opts.openLive, now: opts.now, farewellLimits: opts.farewellLimits, onEnd: (r) => records.push(r) });
@@ -69,7 +78,7 @@ async function setup(opts: { sessionMaxS?: number; live?: Partial<LiveSettings>;
     return { ws, msgs, send, texts, phases, lastPhase };
   }
 
-  return { fake, settings, records, conversations, device, clock, haServices, loads };
+  return { fake, settings, schedule, records, conversations, device, clock, haServices, loads };
 }
 
 type Device = Awaited<ReturnType<Awaited<ReturnType<typeof setup>>["device"]>>;
@@ -395,9 +404,21 @@ describe("Werkzeuge auf dem Geräte-Weg", () => {
   it("session.start: Küchen-Zusatz, 24 kHz, HA-Werkzeuge und Werkzeuge des Proxy-Servers", async () => {
     const { s, srv } = await withMcp("never");
     const session = startSession(s);
-    expect(session.instructions).toContain("Du läufst auf einem Lautsprecher in der Küche. Antworte in einem kurzen Satz.");
+    expect(session.instructions).toContain("Du läufst auf dem Lautsprecher „Küche“. Antworte in einem kurzen Satz.");
     expect(session.audio).toEqual({ format: { type: "audio/pcm", rate: 24000 } });
     expect(toolNames(s)).toEqual(expect.arrayContaining(["ha_search", "ha_get_state", "ha_call_service", "confirm_action", `m${srv.id}_artikel_hinzufuegen`]));
+  });
+
+  it("timer_set aus der Sitzung des Geräts „Flur“ legt den Timer dort an; der Sprach-Prompt nennt „Flur“", async () => {
+    const env = await setup();
+    await env.device("Küche");
+    const dev = await env.device("Flur");
+    const s = await wakeStarted(env, dev);
+    expect(startSession(s).instructions).toContain("Flur");
+    expect(startSession(s).instructions).not.toContain("Küche");
+    const { output } = await delegate(s, fn("timer_set", { duration_s: 300 }));
+    expect(output).toMatchObject({ status: "done", entry: { device: "Flur", kind: "timer" } });
+    expect(env.schedule.list().map((e) => e.deviceName)).toEqual(["Flur"]);
   });
 
   it("Proxy-Schreibwerkzeug mit Bestätigung nie → ausgeführt, function_call_output done, genau ein response.create", async () => {

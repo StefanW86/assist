@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { login } from "./helpers.ts";
+import { login, openSection } from "./helpers.ts";
 
 test.describe.configure({ mode: "serial" });
 
@@ -13,7 +13,7 @@ const getLive = async (page: import("@playwright/test").Page) => ((await (await 
 const section = (page: import("@playwright/test").Page) => page.locator("section").filter({ has: page.getByRole("heading", { name: "Sprachsitzung" }) });
 
 test("Speichern ist ohne Änderung deaktiviert und wird durch einen Schalter aktiv", async ({ page }) => {
-  await page.getByRole("button", { name: "Einstellungen" }).click();
+  await openSection(page, "live");
   const save = section(page).getByRole("button", { name: "Speichern" });
   await expect(page.getByLabel("Nachfrage-Fenster")).toBeVisible();
   await expect(save).toBeDisabled();
@@ -24,7 +24,7 @@ test("Speichern ist ohne Änderung deaktiviert und wird durch einen Schalter akt
 test("Nachfrage-Fenster speichern und nach Neuladen wiederfinden", async ({ page }) => {
   const old = await getLive(page);
   try {
-    await page.getByRole("button", { name: "Einstellungen" }).click();
+    await openSection(page, "live");
     const field = page.getByLabel("Nachfrage-Fenster");
     await field.fill("8");
     await section(page).getByRole("button", { name: "Speichern" }).click();
@@ -39,7 +39,7 @@ test("Nachfrage-Fenster speichern und nach Neuladen wiederfinden", async ({ page
 test("Verstärkung am Gerät speichern und nach Neuladen wiederfinden", async ({ page }) => {
   const old = await getLive(page);
   try {
-    await page.getByRole("button", { name: "Einstellungen" }).click();
+    await openSection(page, "live");
     await page.getByLabel("Verstärkung am Gerät").fill("300");
     await section(page).getByRole("button", { name: "Speichern" }).click();
     await expect.poll(async () => ((await getLive(page)) as Live & { deviceGainPct: number }).deviceGainPct).toBe(300);
@@ -53,7 +53,7 @@ test("Verstärkung am Gerät speichern und nach Neuladen wiederfinden", async ({
 test("Modell wählen und speichern", async ({ page }) => {
   const old = await getLive(page);
   try {
-    await page.getByRole("button", { name: "Einstellungen" }).click();
+    await openSection(page, "live");
     await page.getByLabel("Modell", { exact: true }).click();
     await page.getByRole("option", { name: "gpt-live-1 (abgekündigt)" }).click();
     await section(page).getByRole("button", { name: "Speichern" }).click();
@@ -66,7 +66,7 @@ test("Modell wählen und speichern", async ({ page }) => {
 test("Ungültiger Wert zeigt den Serverfehler am Feld und speichert nichts", async ({ page }) => {
   test.skip(test.info().project.name !== "desktop-live");
   const old = await getLive(page);
-  await page.getByRole("button", { name: "Einstellungen" }).click();
+  await openSection(page, "live");
   await page.getByLabel("Nachfrage-Fenster").fill("1");
   await section(page).getByRole("button", { name: "Speichern" }).click();
   await expect(section(page).getByText("Ganze Zahl von 2 bis 30.")).toBeVisible();

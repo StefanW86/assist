@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { error, hello, parseDeviceMessage, phase } from "./protocol.ts";
+import { error, hello, ring, parseDeviceMessage, phase } from "./protocol.ts";
+
+describe("ring", () => {
+  it("ist exakt die Zeichenkette", () => {
+    expect(ring()).toBe('{"type":"ring"}');
+    expect(ring("http://192.0.2.1:3300/device/sound/abc.mp3")).toBe('{"type":"ring","url":"http://192.0.2.1:3300/device/sound/abc.mp3"}');
+  });
+});
 
 describe("Geräteprotokoll", () => {
   it("hello mit Nachlauf-Fenster", () => {

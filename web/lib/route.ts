@@ -1,13 +1,19 @@
 import { useSyncExternalStore } from "react";
 
-export type Route = { view: "voice" } | { view: "settings" } | { view: "test" } | { view: "server"; id: number | "new" };
+export const SECTIONS = ["assistent", "server", "live", "geraete", "radio", "toene", "system"] as const;
+export type Section = (typeof SECTIONS)[number];
+
+export type Route = { view: "voice" } | { view: "timer" } | { view: "settings"; section?: Section } | { view: "test" } | { view: "server"; id: number | "new" };
 
 export function parseHash(hash: string): Route {
-  if (hash === "#settings") return { view: "settings" };
   if (hash === "#test") return { view: "test" };
-  const m = /^#settings\/server\/(?:(new)|([1-9]\d*))$/.exec(hash);
-  if (m) return { view: "server", id: m[1] ? "new" : Number(m[2]) };
-  return { view: "voice" };
+  if (hash === "#timer") return { view: "timer" };
+  const server = /^#settings\/server\/(?:(new)|([1-9]\d*))$/.exec(hash);
+  if (server) return { view: "server", id: server[1] ? "new" : Number(server[2]) };
+  const settings = /^#settings(?:\/([^/]*))?$/.exec(hash);
+  if (!settings) return { view: "voice" };
+  const section = SECTIONS.find((x) => x === settings[1]);
+  return section ? { view: "settings", section } : { view: "settings" };
 }
 
 const subscribe = (cb: () => void) => {

@@ -18,6 +18,8 @@ export const hello = (followUpMs: number) =>
 
 export const phase = (name: string, turnId: number, extra: Record<string, unknown> = {}) => JSON.stringify({ type: "phase", phase: name, turn_id: turnId, ...extra });
 
+export const ring = (url?: string) => JSON.stringify({ type: "ring", url });
+
 export const interrupt = (reason: "barge_in" | "stopped", turnId: number) => JSON.stringify({ type: "interrupt", reason, turn_id: turnId });
 
 export const error = (code: string, message: string, turnId: number) =>

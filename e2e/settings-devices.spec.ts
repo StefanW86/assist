@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { createDevice, deleteDevice, deleteDevicesNamed, login } from "./helpers.ts";
+import { createDevice, deleteDevice, deleteDevicesNamed, login, openSection } from "./helpers.ts";
 
 test.beforeEach(async ({ page }) => {
   await login(page);
@@ -19,7 +19,7 @@ test("Gerät hinzufügen zeigt die Adresse einmalig", async ({ page }) => {
   const name = rand();
   await withEndpoint(page);
   try {
-    await page.getByRole("button", { name: "Einstellungen" }).click();
+    await openSection(page, "geraete");
     await page.getByLabel("Name des Geräts").fill(name);
     await page.getByRole("button", { name: "Gerät hinzufügen" }).click();
     const dialog = page.getByRole("alertdialog");
@@ -40,7 +40,7 @@ test("Ohne Geräte-Port zeigt der Dialog nur das Token und den Hinweis", async (
   const name = rand();
   await withEndpoint(page, null); // die E2E-Instanzen haben einen Geräte-Port
   try {
-    await page.getByRole("button", { name: "Einstellungen" }).click();
+    await openSection(page, "geraete");
     await page.getByLabel("Name des Geräts").fill(name);
     await page.getByRole("button", { name: "Gerät hinzufügen" }).click();
     const dialog = page.getByRole("alertdialog");
@@ -54,7 +54,7 @@ test("Ohne Geräte-Port zeigt der Dialog nur das Token und den Hinweis", async (
 test("Doppelter Name zeigt den Fehler am Feld", async ({ page }) => {
   const { device } = await createDevice(page);
   try {
-    await page.getByRole("button", { name: "Einstellungen" }).click();
+    await openSection(page, "geraete");
     await page.getByLabel("Name des Geräts").fill(device.name);
     await page.getByRole("button", { name: "Gerät hinzufügen" }).click();
     await expect(page.getByText("Es gibt schon ein Gerät mit diesem Namen.")).toBeVisible();
@@ -67,7 +67,7 @@ test("Token neu fragt nach und zeigt ein anderes Token", async ({ page }) => {
   test.skip(test.info().project.name !== "desktop");
   const { device, token } = await createDevice(page);
   try {
-    await page.getByRole("button", { name: "Einstellungen" }).click();
+    await openSection(page, "geraete");
     await page.getByRole("button", { name: `Token neu für ${device.name}` }).click();
     const confirm = page.getByRole("alertdialog");
     await expect(confirm.getByText("Das Gerät wird getrennt")).toBeVisible();
@@ -83,7 +83,7 @@ test("Token neu fragt nach und zeigt ein anderes Token", async ({ page }) => {
 test("Switch speichert, Löschen fragt nach; Bedienelemente ≥ 44 px", async ({ page }) => {
   const { device } = await createDevice(page);
   try {
-    await page.getByRole("button", { name: "Einstellungen" }).click();
+    await openSection(page, "geraete");
     const sw = page.getByRole("switch", { name: `${device.name} aktiv` });
     await expect(sw).toBeChecked();
     for (const el of [sw, page.getByRole("button", { name: `Token neu für ${device.name}` }), page.getByRole("button", { name: `${device.name} löschen` })])
@@ -107,7 +107,7 @@ test("Gerät umbenennen: Fehler am Feld, Abbrechen, Speichern; Bedienelemente �
   const newName = rand();
   const apiDevice = async () => ((await (await page.request.get("/api/settings")).json()) as { devices: { id: number; name: string; enabled: boolean }[] }).devices.find((d) => d.id === device.id);
   try {
-    await page.getByRole("button", { name: "Einstellungen" }).click();
+    await openSection(page, "geraete");
     const rename = page.getByRole("button", { name: `${device.name} umbenennen` });
     expect((await rename.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await rename.click();
