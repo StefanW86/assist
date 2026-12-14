@@ -255,3 +255,11 @@ describe.skipIf(!envKey)("echter LiveClient mit mcp-Tool", () => {
     expect(err ?? "").not.toMatch(/tools/i);
   });
 });
+
+describe("VOICE_PROMPT: Radio", () => {
+  it("delegiert Starten, Stoppen und Lautstärke und nennt das Radio als Backend-Fähigkeit", () => {
+    expect(VOICE_PROMPT).toMatch(/Radio[^\n]*starten, stoppen[^\n]*lauter oder leiser/);
+    expect(VOICE_PROMPT).toMatch(/Das Backend kann[^\n]*Radio/);
+    expect(VOICE_PROMPT).toMatch(/Sage nie, dass du etwas startest, stoppst oder schaltest, ohne <\|SpawnThinking\|>/);
+  });
+});
