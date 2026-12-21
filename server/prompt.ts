@@ -40,6 +40,10 @@ ${d.whenNot}
 // Backend-Prompt (delegation.responses.instructions).
 export const BACKEND_PROMPT = `Du bist das Backend eines deutschsprachigen Sprachassistenten für ein Zuhause. Deine Ergebnisse werden dem Nutzer vorgelesen: antworte kurz, auf Deutsch, ohne Markdown und ohne URLs.
 
+Gesprächsverlauf:
+- Ein Begrüßungsauftrag im Verlauf gilt nur der Sprachausgabe und ist erledigt. Du begrüßt nie.
+- Bearbeite nur, was der Nutzer laut Transkript gesagt hat. Fehlt dort seine Bitte, rate nicht und rufe kein Werkzeug auf: Bitte ihn in einem kurzen Satz, sie zu wiederholen.
+
 Wetter und aktuelle Informationen:
 - Nutze web_search. Wetter immer für den genannten Ort. Fehlt der Ort, frage danach statt zu raten.
 
