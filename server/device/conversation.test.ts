@@ -942,9 +942,10 @@ describe("loadSession-Läufe", () => {
       loadSession: () => new Promise<{ servers: never[]; tools: object[] }>((res) => runs.push(res)),
     } as never;
     const sessions: any[] = [];
-    const openLive = ((o: { session: object }) => (sessions.push(o.session), { started: Promise.resolve(), appendAudio() {}, send: () => true, close: async () => {}, terminate() {} })) as unknown as typeof openLiveSession;
+    const openLive = ((o: { session: object; onEnd(e: object): void }) => (sessions.push(o.session), { started: Promise.resolve(), appendAudio() {}, send: () => true, close: async () => o.onEnd({ requested: true, reason: "test", billedSeconds: null }), terminate() {} })) as unknown as typeof openLiveSession;
     const config = { openaiApiKey: "k", liveWsUrl: "ws://x", liveBackendModel: "m", haConfirmEntities: [], haEntityAllowlist: null } as unknown as Config;
     const conversations = createConversations({ settings, config, tools, openLive, onEnd() {} });
+    cleanup.push(() => conversations.closeAll("shutdown"));
     const handlers: Record<string, (m?: unknown) => void> = {};
     const link = { device: { id: 1, name: "A" }, send() {}, sendAudio() {}, close() {}, on: (e: string, cb: (m?: unknown) => void) => void (handlers[e] = cb) } as never;
     conversations.attach(link);
