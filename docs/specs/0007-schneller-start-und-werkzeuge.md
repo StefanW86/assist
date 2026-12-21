@@ -1,6 +1,6 @@
 # 0007 – Spec: Schnellerer Start, schnellere Werkzeug-Antworten, lautere Stimme
 
-- **Status:** In Progress · **Datum:** 2026-12-21
+- **Status:** Done · **Datum:** 2026-12-21
 - **Quelle:** [Plan 0007](../plans/0007-schneller-start-und-werkzeuge.md) · **Fortschritt:** [tasks.json](0007-schneller-start-und-werkzeuge.tasks.json)
 - **Größe:** groß (4 Treffer: 8 Aufgaben, Schichten Server/UI/Gerät, > 800 Zeilen, externe Integration GPT Live) → Orchestrator + Subagenten
 - **Umsetzung:** Skill `stefan:implement`, Branch `feature/0007-schneller-start-und-werkzeuge` (besteht, enthält Plan und Spec). Abschluss als Pull Request mit den Messwerten vorher/nachher (Wunsch des Nutzers), kein direkter Merge.
