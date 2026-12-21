@@ -19,7 +19,7 @@ export type ToolDeps = { ha: Pick<McpClient, "callTool">; config: Config; settin
 
 /** Werkzeuge und Freigaben als Funktionen; `routes` sind dünne HTTP-Hüllen darum. Je App genau eine Instanz. */
 export function createTools({ ha, config, settings, store, schedule, radio, now = Date.now }: ToolDeps) {
-  const ownTools: Record<string, DeviceTool> = { ...haTools(ha, config, store), ...scheduleTools({ schedule, settings, now }), ...radioTools({ radio, settings }), ...volumeTools({ volume: createVolume({ ha }), settings }) };
+  const ownTools: Record<string, DeviceTool> = { ...haTools(ha, config, store, now), ...scheduleTools({ schedule, settings, now }), ...radioTools({ radio, settings }), ...volumeTools({ volume: createVolume({ ha }), settings }) };
   const proxy = createMcpProxy(settings, store);
   const approve = createApproval(settings, store);
 

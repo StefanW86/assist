@@ -1,5 +1,6 @@
 import type { Config } from "../config.ts";
 import type { McpClient } from "../mcp/client.ts";
+import { createEntityCache, type CachedEntity } from "./entityCache.ts";
 import { needsConfirmation, type ConfirmationStore, type PendingAction } from "./guard.ts";
 
 type Args = Record<string, unknown>;
@@ -23,7 +24,8 @@ function entityId(v: unknown): string {
 }
 
 /** Function-Tools für Home Assistant; die Freigabe läuft über den ConfirmationStore. */
-export function haTools(ha: Pick<McpClient, "callTool">, config: Config, store: ConfirmationStore): Record<string, Tool> {
+export function haTools(ha: Pick<McpClient, "callTool">, config: Config, store: ConfirmationStore, now: () => number = Date.now): Record<string, Tool> {
+  const cache = createEntityCache(now);
   const allowed = (id: string) => !config.haEntityAllowlist || config.haEntityAllowlist.includes(id);
 
   async function getState(id: string): Promise<EntityRecord> {
@@ -39,17 +41,47 @@ export function haTools(ha: Pick<McpClient, "callTool">, config: Config, store: 
       const domain = args.domain == null ? undefined : str(args.domain, "domain");
       // nur mit domain darf query fehlen: dann listet ha-mcp alle Entitaeten der Domain
       const query = domain && args.query == null ? undefined : str(args.query, "query");
-      const res = (await ha.callTool("ha_search", {
-        ...(query ? { query } : {}),
-        // domain_filter laesst ha-mcp zusaetzlich die Konfigurationssuche ueberspringen
-        ...(domain ? { domain_filter: domain } : {}),
-        limit: 50,
-        result_fields: ["entity_id", "friendly_name", "domain", "state", "area"],
-        fields: ["entities"],
-        // ha-mcp durchsucht sonst auch alle Automations-/Skript-Konfigurationen (seriell, >15 s); wir brauchen nur Entitaeten
-        config_time_budget: 0.001,
-      }))as { entities?: { entity_id: string }[] } | null;
-      return (res?.entities ?? []).filter((e) => allowed(e.entity_id));
+      const search = async (q?: string) => {
+        const res = (await ha.callTool("ha_search", {
+          ...(q ? { query: q } : {}),
+          // domain_filter laesst ha-mcp zusaetzlich die Konfigurationssuche ueberspringen
+          ...(domain ? { domain_filter: domain } : {}),
+          limit: 50,
+          result_fields: ["entity_id", "friendly_name", "domain", "state", "area"],
+          fields: ["entities"],
+          // ha-mcp durchsucht sonst auch alle Automations-/Skript-Konfigurationen (seriell, >15 s); wir brauchen nur Entitaeten
+          config_time_budget: 0.001,
+        })) as { entities?: { entity_id: string }[] } | null;
+        return (res?.entities ?? []).filter((e) => allowed(e.entity_id));
+      };
+      if (!domain) return search(query);
+
+      let list = cache.get(domain);
+      if (!list) {
+        const res = (await ha.callTool("ha_search", {
+          domain_filter: domain,
+          limit: 200,
+          result_fields: ["entity_id", "friendly_name", "domain", "area"],
+          fields: ["entities", "entity_has_more"],
+          config_time_budget: 0.001,
+        })) as { entities?: CachedEntity[]; entity_has_more?: boolean } | null;
+        if (res?.entity_has_more) return search(query);
+        list = res?.entities ?? [];
+        cache.set(domain, list);
+      }
+      const q = query?.toLowerCase();
+      const hits = q ? list.filter((e) => `${e.friendly_name} ${e.entity_id}`.toLowerCase().includes(q)) : list;
+      if (q && !hits.length) return search(query);
+
+      const shown = hits.filter((e) => allowed(e.entity_id)).slice(0, 50);
+      if (!shown.length) return [];
+      const res = (await ha.callTool("ha_get_state", { entity_id: shown.map((e) => e.entity_id), fields: ["state"] })) as {
+        data?: { states?: Record<string, { state: unknown }> };
+      } | null;
+      const states = res?.data?.states ?? {};
+      const found = shown.filter((e) => e.entity_id in states);
+      if (found.length < shown.length) cache.drop(domain);
+      return found.map((e) => ({ ...e, state: states[e.entity_id].state }));
     },
 
     ha_get_state: (args) => getState(entityId(args.entity_id)),
