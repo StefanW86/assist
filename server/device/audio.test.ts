@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { amplify, createUpsampler, rms } from "./audio.ts";
+import { amplify, amplifyVoice, createUpsampler, rms } from "./audio.ts";
 
 const pcm = (samples: number[]) => {
   const buf = Buffer.alloc(samples.length * 2);
@@ -60,5 +60,16 @@ describe("amplify", () => {
     }
     expect(samples(amplify(pcm(input.map((v) => -v)), 3))).toEqual(out.map((v) => -v));
     expect(Math.max(...samples(amplify(pcm([32767, -32768]), 8)).map(Math.abs))).toBeLessThanOrEqual(32767);
+  });
+});
+
+describe("amplifyVoice", () => {
+  it("100 %: Grundverstärkung 3 unter dem Knie exakt, darüber weich begrenzt, 0 bleibt 0", () => {
+    expect(samples(amplifyVoice(pcm([2000, -2000, 0]), 100))).toEqual([6000, -6000, 0]);
+    expect(Math.abs(samples(amplifyVoice(pcm([8000]), 100))[0] - 23850)).toBeLessThanOrEqual(30);
+  });
+
+  it("der Regler multipliziert zusätzlich: 200 % → Faktor 6", () => {
+    expect(samples(amplifyVoice(pcm([1000, -1000]), 200))).toEqual([6000, -6000]);
   });
 });

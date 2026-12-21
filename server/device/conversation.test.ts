@@ -89,6 +89,12 @@ type Device = Awaited<ReturnType<Awaited<ReturnType<typeof setup>>["device"]>>;
 const isFollowUp = (t?: Record<string, unknown>) => t?.phase === "listening" && t.follow_up === true;
 const sentAudio = (s: FakeSession) => s.sent.filter((e) => e.type === "session.output_audio.delta").map((e) => Buffer.from(String(e.delta), "base64"));
 const isLoud = (buf: Buffer) => buf.some((b) => b !== 0);
+const peak = (bufs: Buffer[]) => {
+  const all = Buffer.concat(bufs);
+  let max = 0;
+  for (let i = 0; i + 1 < all.length; i += 2) max = Math.max(max, Math.abs(all.readInt16LE(i)));
+  return max;
+};
 const loudMic = () => Buffer.from(new Int16Array(320).fill(5000).buffer);
 
 async function wakeStarted(env: Awaited<ReturnType<typeof setup>>, dev: Device) {
@@ -140,7 +146,7 @@ describe("createConversations", () => {
     expect(values.at(-1)).toBe(300);
   });
 
-  it("Antwort: speaking mit unveränderten lauten Paketen, nach ≥ 600 ms Stille listening mit follow_up; Stille davor und danach kommt nicht an", async () => {
+  it("Antwort: speaking mit um Faktor 3 verstärkten lauten Paketen (Spitze 23 850), nach ≥ 600 ms Stille listening mit follow_up; Stille davor und danach kommt nicht an", async () => {
     const env = await setup();
     const dev = await env.device();
     const s = await wakeStarted(env, dev);
@@ -155,8 +161,8 @@ describe("createConversations", () => {
     expect(audioIdx.every((i) => i > speakingIdx && i < endIdx)).toBe(true);
     const loud = dev.msgs.filter((m) => m.audio && isLoud(m.audio));
     expect(loud.length).toBeGreaterThanOrEqual(4);
-    const sent = sentAudio(s);
-    for (const m of loud) expect(sent.some((b) => b.equals(m.audio!))).toBe(true);
+    expect(Math.abs(peak(loud.map((m) => m.audio!)) - 23850)).toBeLessThanOrEqual(30);
+    expect(peak(sentAudio(s))).toBeLessThanOrEqual(8000);
     expect(dev.msgs[endIdx].at - loud.at(-1)!.at).toBeGreaterThanOrEqual(600);
     expect(dev.msgs[endIdx].text).toEqual({ type: "phase", phase: "listening", turn_id: 1, follow_up: true });
   });
@@ -666,21 +672,14 @@ describe("Werkzeuge auf dem Geräte-Weg", () => {
 });
 
 describe("Verstärkung am Gerät", () => {
-  const peak = (bufs: Buffer[]) => {
-    const all = Buffer.concat(bufs);
-    let max = 0;
-    for (let i = 0; i + 1 < all.length; i += 2) max = Math.max(max, Math.abs(all.readInt16LE(i)));
-    return max;
-  };
-
-  it("200 %: das Gerät bekommt die Antwort doppelt so laut wie von Live gesendet (Fake-Sinus 8000 → 16000)", async () => {
+  it("200 %: Faktor 6 mit Begrenzung, lauter als bei 100 %, nie über Vollaussteuerung", async () => {
     const env = await setup({ live: { deviceGainPct: 200 } });
     const dev = await env.device();
     const s = await wakeStarted(env, dev);
     await answer(dev, s);
     const got = peak(dev.msgs.filter((m) => m.audio).map((m) => m.audio!));
-    expect(got).toBeGreaterThan(15500);
-    expect(got).toBeLessThanOrEqual(16000);
+    expect(got).toBeGreaterThan(23850 + 30);
+    expect(got).toBeLessThanOrEqual(32767);
   });
 });
 
