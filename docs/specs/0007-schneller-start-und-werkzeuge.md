@@ -99,7 +99,7 @@ Keine Gesprächstexte, keine Adressen, keine Token.
 | Thema | Entscheidung | Grund |
 |---|---|---|
 | Warmhalten | Socket vorab öffnen statt Keep-Alive-Agent | DNS und TLS kosten 40 ms, die Annahme des WebSockets 550–650 ms |
-| Alter des Bereitschafts-Sockets | 4 min | belegt sind 90 s Leerlauf; kurze Lebensdauer verringert tote Sockets, der Rückfall fängt den Rest |
+| Alter des Bereitschafts-Sockets | 4 min | OpenAI schließt einen Socket ohne Sitzung nach 300 s (gemessen); der Rückfall fängt den Rest |
 | Rückfall | einmal, nach 2 s | gemessener Start auf offenem Socket: 330–680 ms |
 | Logdatei | JSON-Zeilen im Datenverzeichnis, eine Generation Rotation | überlebt Neustarts des Containers, bleibt klein |
 | Reasoning | Einstellung mit Standard Niedrig, keine Kopplung an das Modell | `none` und `low` nimmt die API für beide Modelle an |
@@ -109,7 +109,7 @@ Keine Gesprächstexte, keine Adressen, keine Token.
 | Messlauf | Skript ohne eigene Tests | dünne Hülle um den Produktivcode, Ergebnis sind die Messwerte |
 
 **Fakten** (Doku developers.openai.com und Messung gegen die API, 2026-12-21):
-- Verbindung: `wss://api.openai.com/v1/live/sessions`, nur `Authorization`. Ein Socket ohne `session.start` blieb 90 s offen, startete in 380 ms, berechnet 0 s. Ein zweites `session.start` nach `session.closed` wird nicht beantwortet: je Sitzung ein Socket.
+- Verbindung: `wss://api.openai.com/v1/live/sessions`, nur `Authorization`. Ein Socket ohne `session.start` startete nach 90 s Leerlauf in 380 ms, berechnet 0 s; nach 300 s Leerlauf schließt OpenAI ihn (gemessen 301,0 s, Code 1006). Ein zweites `session.start` nach `session.closed` wird nicht beantwortet: je Sitzung ein Socket.
 - `delegation.responses` nimmt `reasoning.effort` (`none`, `low` für `gpt-6-luna` und `gpt-6-sol` bestätigt), `parallel_tool_calls` und `service_tier` an; `session.started` gibt die Werte zurück.
 - Automatische Ansage: `acknowledgement_delay_ms` steht für Responses-Delegation auf 0. Ein `session.thinking.append` oder `session.commentary.append` bricht ausstehende Ansagen ab.
 - Standby nur für WebRTC. Die Begrüßung braucht laufenden Eingangston.
@@ -117,7 +117,7 @@ Keine Gesprächstexte, keine Adressen, keine Token.
 - ha-mcp: `ha_search` ohne `query` listet eine Domain, `ha_get_state` nimmt bis zu 100 IDs.
 - Gerät: Ansage-, Medien- und Stimm-Eingang sind getrennte Eingänge des Mixers; Ton und Stimme können gleichzeitig spielen.
 
-**Annahmen ohne Beleg** (Prüfpunkte): Leerlauf eines Sockets über 90 s hinaus (T03, durch Alter und Rückfall abgedeckt). Die Echounterdrückung hält den Aktivierungston aus dem Mikrofon-Ton (T07, Abnahme am Gerät).
+**Annahmen ohne Beleg** (Prüfpunkte): Die Echounterdrückung hält den Aktivierungston aus dem Mikrofon-Ton (T07, Abnahme am Gerät).
 
 ## 8. Tests
 **Seams:** `createConversations` mit Fake-Gerät und Fake-Live (`e2e/fixtures/live-server.ts`), `openLiveSession`, `createWarmSocket`, `haTools` mit gefälschtem ha-mcp, `buildSessionConfig`, Routen der Einstellungen.
