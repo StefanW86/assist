@@ -207,6 +207,7 @@ export function createConversations({
       const t = now();
       const loud = rms(pcm) >= LOUD_RMS;
       if (loud) {
+        silentSince = null;
         firstOutputMs ??= sinceWake();
         for (let i = 0; i < pcm.length - 1; i += 2) {
           const sample = pcm.readInt16LE(i);
@@ -219,8 +220,7 @@ export function createConversations({
           awaitingAnswer = null;
         }
       }
-      if (loud) silentSince = null;
-      else silentSince ??= t;
+      if (!loud) silentSince ??= t;
       const answerOver = silentSince !== null && t - silentSince >= ANSWER_END_SILENCE_MS;
       if (discarding) {
         discarding = !answerOver;

@@ -23,7 +23,7 @@ export function logConversation(file: string, id: number, c: ConversationRecord)
       firstAudioMs: r.firstAudioMs,
       answerMs: r.answerMs ?? null,
       backendMs: r.backendMs ?? [],
-      tools: r.tools.map(({ name, at, ms }) => ({ name, at, ms })),
+      tools: r.tools,
       ...(r.backend ? { tokens: r.backend } : {}),
     })),
   };
