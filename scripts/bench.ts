@@ -64,81 +64,80 @@ const ha = createMcpClient(config.haMcpUrl, config.haToken);
 let warmReady!: () => void;
 const warmOpen = new Promise<void>((r) => (warmReady = r));
 const warmSocket = config.liveWarm ? createWarmSocket({ url: config.liveWsUrl, apiKey: config.openaiApiKey, onReady: () => warmReady() }) : undefined;
-if (warmSocket) {
-  warmSocket.start();
-  await warmOpen;
-}
+const WARM_OPEN_MAX_MS = 10_000;
 
 type Run = { record: ConversationRecord; executed: string[] };
 
 async function converse(kind: "aufbau" | "frage", question?: Buffer): Promise<Run> {
   const dir = mkdtempSync(join(tmpdir(), "assist-bench-run-"));
-  const settings = openSettingsStore(join(dir, "assist.db"), KEY, backend);
-  settings.setLive({ ...settings.getLive(), backendModel: backend, backendEffort: effort as (typeof EFFORTS)[number], deviceGreeting: kind === "aufbau", deviceFarewell: false });
-  const { device } = settings.createDevice("Messlauf");
-  const real = createTools({ ha, config, settings, store: new ConfirmationStore(Date.now), schedule: openScheduleStore(join(dir, "assist.db"), Date.now), radio: createRadio({ ha, settings }) });
-  const executed: string[] = [];
-  const tools = {
-    ...real,
-    callTool: async (name: string, a: Record<string, unknown>, ctx?: Parameters<typeof real.callTool>[2]) => {
-      if (!READ_ONLY.has(name)) return { error: "bench_read_only" };
-      executed.push(name);
-      return real.callTool(name, a, ctx);
-    },
-  };
+  try {
+    const settings = openSettingsStore(join(dir, "assist.db"), KEY, backend);
+    settings.setLive({ ...settings.getLive(), backendModel: backend, backendEffort: effort as (typeof EFFORTS)[number], deviceGreeting: kind === "aufbau", deviceFarewell: false });
+    const { device } = settings.createDevice("Messlauf");
+    const real = createTools({ ha, config, settings, store: new ConfirmationStore(Date.now), schedule: openScheduleStore(join(dir, "assist.db"), Date.now), radio: createRadio({ ha, settings }) });
+    const executed: string[] = [];
+    const tools = {
+      ...real,
+      callTool: async (name: string, a: Record<string, unknown>, ctx?: Parameters<typeof real.callTool>[2]) => {
+        if (!READ_ONLY.has(name)) return { error: "bench_read_only" };
+        executed.push(name);
+        return real.callTool(name, a, ctx);
+      },
+    };
 
-  let resolveEnd!: (r: ConversationRecord) => void;
-  const ended = new Promise<ConversationRecord>((r) => (resolveEnd = r));
-  let started!: () => void;
-  const sessionStarted = new Promise<void>((r) => (started = r));
-  const openLive: typeof openLiveSession = (o) => openLiveSession({ ...o, onEvent: (e) => ((e as { type?: string }).type === "session.started" && started(), o.onEvent(e)) });
-  const conversations = createConversations({ settings, config, tools, openLive, warmSocket, onEnd: resolveEnd });
+    let resolveEnd!: (r: ConversationRecord) => void;
+    const ended = new Promise<ConversationRecord>((r) => (resolveEnd = r));
+    let started!: () => void;
+    const sessionStarted = new Promise<void>((r) => (started = r));
+    const openLive: typeof openLiveSession = (o) => openLiveSession({ ...o, onEvent: (e) => ((e as { type?: string }).type === "session.started" && started(), o.onEvent(e)) });
+    const conversations = createConversations({ settings, config, tools, openLive, warmSocket, onEnd: resolveEnd });
 
-  const handlers: Record<string, ((x: never) => void)[]> = {};
-  let followUpAt: number | null = null;
-  let thinkingAt: number | null = null;
-  const link: DeviceLink = {
-    device: { id: device.id, name: device.name },
-    send(text) {
-      const m = JSON.parse(text) as { type?: string; phase?: string; follow_up?: boolean };
-      if (m.type !== "phase") return;
-      if (m.phase === "listening" && m.follow_up) followUpAt = Date.now();
-      if (m.phase === "thinking") thinkingAt = Date.now();
-    },
-    sendAudio() {},
-    close() {},
-    on: ((event: string, cb: (x: never) => void) => void (handlers[event] ??= []).push(cb)) as DeviceLink["on"],
-  };
-  conversations.attach(link);
-  const emit = (event: string, x?: unknown) => handlers[event]?.forEach((cb) => cb(x as never));
+    const handlers: Record<string, ((x: never) => void)[]> = {};
+    let followUpAt: number | null = null;
+    let thinkingAt: number | null = null;
+    const link: DeviceLink = {
+      device: { id: device.id, name: device.name },
+      send(text) {
+        const m = JSON.parse(text) as { type?: string; phase?: string; follow_up?: boolean };
+        if (m.type !== "phase") return;
+        if (m.phase === "listening" && m.follow_up) followUpAt = Date.now();
+        if (m.phase === "thinking") thinkingAt = Date.now();
+      },
+      sendAudio() {},
+      close() {},
+      on: ((event: string, cb: (x: never) => void) => void (handlers[event] ??= []).push(cb)) as DeviceLink["on"],
+    };
+    conversations.attach(link);
+    const emit = (event: string, x?: unknown) => handlers[event]?.forEach((cb) => cb(x as never));
 
-  const t0 = Date.now();
-  emit("message", "wake");
-  const silence = Buffer.alloc(PACKET_BYTES);
-  let tick = 0;
-  // Takt in Echtzeit: Paket i geht zum Zeitpunkt t0 + i * 20 ms.
-  const sendPacket = async (pcm: Buffer) => {
-    const wait = t0 + tick++ * PACKET_MS - Date.now();
-    if (wait > 0) await sleep(wait);
-    emit("audio", pcm);
-  };
-  if (kind === "aufbau") {
-    while (followUpAt === null && Date.now() - t0 < AUFBAU_MAX_MS) await sendPacket(silence);
-  } else {
-    await Promise.race([sessionStarted, sleep(10_000)]);
-    // Die Uhr der Frage beginnt, wenn das Gespräch offen ist.
-    tick = Math.ceil((Date.now() - t0) / PACKET_MS);
-    for (let o = 0; o < question!.length; o += PACKET_BYTES) await sendPacket(Buffer.concat([question!.subarray(o, o + PACKET_BYTES), silence]).subarray(0, PACKET_BYTES));
-    const talkEnd = Date.now();
-    while (Date.now() - talkEnd < FRAGE_MAX_MS) {
-      await sendPacket(silence);
-      if (followUpAt !== null && Date.now() - followUpAt >= FOLLOW_UP_QUIET_MS && (thinkingAt ?? 0) < followUpAt) break;
+    const t0 = Date.now();
+    emit("message", "wake");
+    const silence = Buffer.alloc(PACKET_BYTES);
+    let tick = 0;
+    // Takt in Echtzeit: Paket i geht zum Zeitpunkt t0 + i * 20 ms.
+    const sendPacket = async (pcm: Buffer) => {
+      const wait = t0 + tick++ * PACKET_MS - Date.now();
+      if (wait > 0) await sleep(wait);
+      emit("audio", pcm);
+    };
+    if (kind === "aufbau") {
+      while (followUpAt === null && Date.now() - t0 < AUFBAU_MAX_MS) await sendPacket(silence);
+    } else {
+      await Promise.race([sessionStarted, sleep(10_000)]);
+      // Die Uhr der Frage beginnt, wenn das Gespräch offen ist.
+      tick = Math.ceil((Date.now() - t0) / PACKET_MS);
+      for (let o = 0; o < question!.length; o += PACKET_BYTES) await sendPacket(Buffer.concat([question!.subarray(o, o + PACKET_BYTES), silence]).subarray(0, PACKET_BYTES));
+      const talkEnd = Date.now();
+      while (Date.now() - talkEnd < FRAGE_MAX_MS) {
+        await sendPacket(silence);
+        if (followUpAt !== null && Date.now() - followUpAt >= FOLLOW_UP_QUIET_MS && (thinkingAt ?? 0) < followUpAt) break;
+      }
     }
+    emit("message", "stop");
+    return { record: await ended, executed };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
-  emit("message", "stop");
-  const record = await ended;
-  rmSync(dir, { recursive: true, force: true });
-  return { record, executed };
 }
 
 type Row = Record<string, number | null>;
@@ -148,7 +147,7 @@ const sum = (a?: number[]) => (a?.length ? a.reduce((x, y) => x + y, 0) : null);
 let billed = 0;
 let wall = 0;
 
-function collect(label: string, { record, executed }: Run, frage?: number) {
+function collect(label: string, { record, executed }: Run, run: number, frage?: number) {
   billed += record.billedSeconds ?? 0;
   wall += record.wallSeconds;
   const row: Row = {};
@@ -163,22 +162,36 @@ function collect(label: string, { record, executed }: Run, frage?: number) {
     put("backendMs Anzahl", r?.backendMs?.length ?? 0);
     put("Token ein", r?.backend?.input);
     put("Token aus", r?.backend?.output);
+    put("ohne Antwort", r?.answerMs == null ? 1 : 0);
     for (const t of r?.tools ?? []) put(`Werkzeug ${t.name} ms`, t.ms);
   }
   rows.push(row);
   const text = Object.entries(row).map(([k, v]) => `${k.slice(label.length + 1)}=${v}`).join("  ");
+  if (frage !== undefined && row[`${label} ohne Antwort`] === 1) {
+    const r = record.rounds.find((x) => x.user) ?? record.rounds[0];
+    const talk = record.rounds.map((x, n) => `Runde ${n + 1} Nutzer: "${x.user}" / Assistent: "${x.assistant}"`).join("; ");
+    console.log(`OHNE ANTWORT ${label}, Durchgang ${run}: firstAudioMs=${r?.firstAudioMs ?? null} backendMs Anzahl=${r?.backendMs?.length ?? 0} Ende=${record.endReason} ${talk || "keine Runden"}`);
+  }
   console.log(`${label}: ${text}  Ende=${record.endReason}${executed.length ? `  ausgeführt=${executed.join(",")}` : ""}`);
 }
 
 const szenario = args.szenario;
 if (szenario !== "aufbau" && szenario !== "fragen" && szenario !== "alle") throw new Error("--szenario: aufbau|fragen|alle");
 const audio = szenario === "aufbau" ? [] : await Promise.all(QUESTIONS.map(questionAudio));
-for (let run = 1; run <= runs; run++) {
-  if (szenario !== "fragen") collect("Aufbau", await converse("aufbau"));
-  if (szenario !== "aufbau") for (const [i, q] of QUESTIONS.entries()) collect(`Frage ${i + 1} (${q})`, await converse("frage", audio[i]), i);
+try {
+  if (warmSocket) {
+    warmSocket.start();
+    const opened = await Promise.race([warmOpen.then(() => true), sleep(WARM_OPEN_MAX_MS).then(() => false)]);
+    if (!opened) throw new Error(`Bereitschafts-Socket nach ${WARM_OPEN_MAX_MS / 1000} s nicht offen (API-Schlüssel, Netz oder Modell prüfen)`);
+  }
+  for (let run = 1; run <= runs; run++) {
+    if (szenario !== "fragen") collect("Aufbau", await converse("aufbau"), run);
+    if (szenario !== "aufbau") for (const [i, q] of QUESTIONS.entries()) collect(`Frage ${i + 1} (${q})`, await converse("frage", audio[i]), run, i);
+  }
+} finally {
+  warmSocket?.stop();
+  await ha.close();
 }
-warmSocket?.stop();
-await ha.close();
 
 const median = (v: number[]) => {
   const s = [...v].sort((a, b) => a - b);
@@ -187,6 +200,11 @@ const median = (v: number[]) => {
 const keys = [...new Set(rows.flatMap((r) => Object.keys(r)))];
 console.log("\n| Messwert | Median | Minimum | Maximum | Anzahl |\n|---|---|---|---|---|");
 for (const k of keys) {
+  if (k.endsWith(" ohne Antwort")) {
+    const v = rows.flatMap((r) => (r[k] == null ? [] : [r[k]!]));
+    console.log(`| ${k} | Anzahl ${v.reduce((a, b) => a + b, 0)} von ${v.length} | - | - | ${v.length} |`);
+    continue;
+  }
   const v = rows.flatMap((r) => (r[k] === null || r[k] === undefined ? [] : [r[k]!]));
   console.log(v.length ? `| ${k} | ${median(v)} | ${Math.min(...v)} | ${Math.max(...v)} | ${v.length} |` : `| ${k} | null | null | null | 0 |`);
 }
