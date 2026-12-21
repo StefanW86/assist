@@ -49,6 +49,12 @@ describe("loadConfig", () => {
     expect([d.devicePort, d.deviceBind, d.liveWsUrl]).toEqual([8099, "0.0.0.0", "ws://127.0.0.1:1/x"]);
   });
 
+  it("LIVE_WARM: fehlt → an, \"0\" → aus, \"1\" → an", () => {
+    expect(loadConfig(base).liveWarm).toBe(true);
+    expect(loadConfig({ ...base, LIVE_WARM: "0" }).liveWarm).toBe(false);
+    expect(loadConfig({ ...base, LIVE_WARM: "1" }).liveWarm).toBe(true);
+  });
+
   it("parst Listen", () => {
     const c = loadConfig({ ...base, HA_CONFIRM_ENTITIES: " switch.garage , lock.x", HA_ENTITY_ALLOWLIST: "" });
     expect(c.haConfirmEntities).toEqual(["switch.garage", "lock.x"]);

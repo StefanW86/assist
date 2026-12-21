@@ -33,6 +33,7 @@ const record: ConversationRecord = {
   outPeakDb: -12.2,
   endReason: "stop",
   overLimit: false,
+  warm: true,
   rounds: [
     {
       user: "Geheimer Satz",
@@ -62,6 +63,7 @@ describe("logConversation", () => {
       end: "stop",
       billedS: 60,
       wallS: 59.5,
+      warm: true,
       openMs: 300,
       startMs: 700,
       firstInputMs: 700,

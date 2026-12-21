@@ -10,7 +10,7 @@ const SINE_HZ = 440;
 const AMPLITUDE = 8000;
 
 export type LiveEvent = { type: string; [key: string]: unknown };
-export type FakeSessionOptions = { startDelayMs: number; failStart: string | null; ignoreClose: boolean; ignoreHandshake: boolean };
+export type FakeSessionOptions = { startDelayMs: number; failStart: string | null; ignoreClose: boolean; ignoreHandshake: boolean; ignoreStart: boolean };
 
 export type FakeSession = FakeSessionOptions & {
   received: LiveEvent[];
@@ -28,6 +28,8 @@ export type FakeLive = {
   sessions: FakeSession[];
   /** gilt für alle danach geöffneten Sitzungen: session.start folgt direkt auf den Verbindungsaufbau */
   options: FakeSessionOptions;
+  /** Verzögert die Annahme neuer Verbindungen (Verbindung im Aufbau). */
+  acceptDelayMs: number;
   close(): Promise<void>;
 };
 
@@ -79,7 +81,7 @@ function createSession(ws: WebSocket, options: FakeSessionOptions): FakeSession 
     if (isBinary) return;
     const event = JSON.parse(String(data)) as LiveEvent;
     session.received.push(event);
-    if (event.type === "session.start") setTimeout(start, session.startDelayMs);
+    if (event.type === "session.start" && !session.ignoreStart) setTimeout(start, session.startDelayMs);
     if (event.type === "session.input_audio.append") session.audio.push(Buffer.from(String(event.audio), "base64"));
     if (event.type === "session.close" && !session.ignoreClose) {
       clearInterval(ticker);
@@ -92,26 +94,32 @@ function createSession(ws: WebSocket, options: FakeSessionOptions): FakeSession 
 
 export async function startFakeLive(port = 0): Promise<FakeLive> {
   const sessions: FakeSession[] = [];
-  const options: FakeSessionOptions = { startDelayMs: 0, failStart: null, ignoreClose: false, ignoreHandshake: false };
+  const options: FakeSessionOptions = { startDelayMs: 0, failStart: null, ignoreClose: false, ignoreHandshake: false, ignoreStart: false };
   // Gewöhnliche HTTP-Anfragen beantwortet der Server mit 200, damit Playwright ihn als bereit erkennt.
   const http = createServer((_req, res) => res.end("ok"));
   const wss = new WebSocketServer({
     server: http,
-    verifyClient: ({ req }: { req: IncomingMessage }) => req.headers.authorization === `Bearer ${FAKE_LIVE_KEY}`,
+    verifyClient: ({ req }: { req: IncomingMessage }, done: (ok: boolean) => void) => {
+      const ok = req.headers.authorization === `Bearer ${FAKE_LIVE_KEY}`;
+      if (fake.acceptDelayMs) setTimeout(() => done(ok), fake.acceptDelayMs);
+      else done(ok);
+    },
   });
   wss.on("connection", (ws) => sessions.push(createSession(ws, { ...options })));
   await new Promise<void>((resolve) => http.listen(port, "127.0.0.1", resolve));
   const { port: actual } = http.address() as AddressInfo;
-  return {
+  const fake: FakeLive = {
     url: `ws://127.0.0.1:${actual}/v1/live/sessions`,
     sessions,
     options,
+    acceptDelayMs: 0,
     close: () =>
       new Promise((resolve) => {
         for (const ws of wss.clients) ws.terminate();
         wss.close(() => http.close(() => resolve()));
       }),
   };
+  return fake;
 }
 
 // Drehbuch für E2E: nach dem ersten lauten Ton 1 s sprechen, dann Transkripte senden.
