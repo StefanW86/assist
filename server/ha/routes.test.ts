@@ -251,7 +251,7 @@ describe("HA tool endpoints", () => {
 describe("ha_search mit domain (Zwischenspeicher)", () => {
   type Ent = { entity_id: string; friendly_name: string; domain: string; area: string };
   const ent = (id: string, name: string): Ent => ({ entity_id: id, friendly_name: name, domain: id.split(".")[0], area: "A" });
-  const LIST = { list: [ent("light.kueche_decke", "Küche Decke"), ent("light.flur", "Flur")], more: false, states: {} as Record<string, string>, failList: false, failStates: false };
+  const LIST = { list: [ent("light.kueche_decke", "Küche Decke"), ent("light.flur", "Flur")], more: false, states: {} as Record<string, string>, failList: false, failStates: false, listRes: undefined as { v: unknown } | undefined, statesRes: undefined as { v: unknown } | undefined };
 
   function setupCache(over: Partial<typeof LIST> = {}, allow: string[] | null = null) {
     const st = { ...LIST, states: { "light.kueche_decke": "off", "light.flur": "on" }, ...over };
@@ -262,11 +262,13 @@ describe("ha_search mit domain (Zwischenspeicher)", () => {
         calls.push({ name, args });
         if (name === "ha_get_state") {
           if (st.failStates) throw new Error("states down");
+          if (st.statesRes) return st.statesRes.v;
           const ids = args.entity_id as string[];
           return { data: { states: Object.fromEntries(ids.filter((i) => i in st.states).map((i) => [i, { state: st.states[i] }])), errors: ids.filter((i) => !(i in st.states)).map((entity_id) => ({ entity_id, error: "nf" })) } };
         }
         if (args.query !== undefined) return { entities: [{ entity_id: "light.spuele", state: "on" }] };
         if (st.failList) throw new Error("list down");
+        if (st.listRes && args.limit === 200) return st.listRes.v;
         return { entities: st.list, entity_has_more: st.more };
       },
     };
@@ -349,6 +351,30 @@ describe("ha_search mit domain (Zwischenspeicher)", () => {
     const s = setupCache({ states: { "light.flur": "on" } });
     expect(((await s.tools.ha_search({ domain: "light" })) as any[]).map((e) => e.entity_id)).toEqual(["light.flur"]);
     await s.tools.ha_search({ domain: "light" });
+    expect(s.lists().length).toBe(2);
+  });
+
+  it.each([["null", null], ["Objekt ohne entities", { error: "x" }], ["Text", "oops"]])("fehlerhafte Listen-Antwort (%s): nicht gespeichert, alter Weg", async (_n, v) => {
+    const s = setupCache({ listRes: { v } });
+    const r = (await s.tools.ha_search({ domain: "light" })) as any[];
+    expect(r.map((e) => e.entity_id)).toEqual(["light.kueche_decke", "light.flur"]);
+    expect(s.lists().map((c) => c.args.limit)).toEqual([200, 50]);
+    await s.tools.ha_search({ domain: "light" });
+    expect(s.lists().map((c) => c.args.limit)).toEqual([200, 50, 200, 50]);
+  });
+
+  it("leeres entities-Array wird gespeichert", async () => {
+    const s = setupCache({ listRes: { v: { entities: [] } } });
+    expect(await s.tools.ha_search({ domain: "light" })).toEqual([]);
+    expect(await s.tools.ha_search({ domain: "light" })).toEqual([]);
+    expect(s.lists().length).toBe(1);
+  });
+
+  it("Zustandsantwort ohne data.states: wirft, Liste wird neu geladen", async () => {
+    const s = setupCache({ statesRes: { v: { data: {} } } });
+    await expect(s.tools.ha_search({ domain: "light" })).rejects.toThrow();
+    s.st.statesRes = undefined;
+    expect(((await s.tools.ha_search({ domain: "light" })) as any[]).length).toBe(2);
     expect(s.lists().length).toBe(2);
   });
 });
