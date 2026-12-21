@@ -6,6 +6,8 @@ export type LiveSessionOptions = {
   session: object;
   startTimeoutMs?: number;
   closeTimeoutMs?: number;
+  /** Der Socket ist offen, `session.start` geht gleich hinaus. */
+  onOpen?(): void;
   onEvent(event: unknown): void;
   onEnd(end: LiveEnd): void;
 };
@@ -20,7 +22,7 @@ export type LiveSession = {
 
 type ServerEvent = { type?: string; reason?: string; usage?: { seconds?: number }; error?: { code?: string } };
 
-export function openLiveSession({ url, apiKey, session, startTimeoutMs = 5000, closeTimeoutMs = 2000, onEvent, onEnd }: LiveSessionOptions): LiveSession {
+export function openLiveSession({ url, apiKey, session, startTimeoutMs = 5000, closeTimeoutMs = 2000, onOpen, onEvent, onEnd }: LiveSessionOptions): LiveSession {
   // Node-WebSocket (undici) nimmt Header im zweiten Argument an; die DOM-Typen kennen das nicht.
   const ws = new WebSocket(url, { headers: { Authorization: `Bearer ${apiKey}` } } as unknown as string[]);
   let requested = false;
@@ -57,7 +59,10 @@ export function openLiveSession({ url, apiKey, session, startTimeoutMs = 5000, c
     return true;
   };
 
-  ws.addEventListener("open", () => send({ type: "session.start", session }));
+  ws.addEventListener("open", () => {
+    onOpen?.();
+    send({ type: "session.start", session });
+  });
   ws.addEventListener("message", (msg) => {
     if (typeof msg.data !== "string") return;
     let event: ServerEvent;

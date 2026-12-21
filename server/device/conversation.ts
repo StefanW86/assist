@@ -18,6 +18,8 @@ const ANSWER_END_SILENCE_MS = 600;
 const PRE_START_BUFFER_MS = 10_000;
 const IDLE_GRACE_MS = 1500;
 const WATCHDOG_GRACE_MS = 10_000;
+/** dBFS bezogen auf 32768, eine Nachkommastelle. */
+const dbfs = (amplitude: number) => Math.round(20 * Math.log10(amplitude / 32768) * 10) / 10;
 const SESSION_STARTED = "session.started";
 const OUTPUT_AUDIO_DELTA = "session.output_audio.delta";
 
@@ -29,6 +31,13 @@ export type ConversationRecord = {
   billedSeconds: number | null;
   wallSeconds: number;
   setupMs: number | null;
+  /** ms ab dem Wecken: Socket offen, erster Mikrofon-Ton gesendet, erster lauter Ton von OpenAI; null = nicht eingetreten. */
+  openMs: number | null;
+  firstInputMs: number | null;
+  firstOutputMs: number | null;
+  /** dBFS aller lauten Ausgabe-Pakete vor der Verstärkung. */
+  outRmsDb: number | null;
+  outPeakDb: number | null;
   endReason: EndReason;
   overLimit: boolean;
   rounds: Round[];
@@ -98,6 +107,13 @@ export function createConversations({
     let lastUtterance = "";
     let silentSince: number | null = null;
     let lastLoudInputAt: number | null = null;
+    let openMs: number | null = null;
+    let firstInputMs: number | null = null;
+    let firstOutputMs: number | null = null;
+    const loudOut = { sumSquares: 0, samples: 0, peak: 0 };
+    // Runde, deren Antwort nach dem Ende der Delegation noch aussteht.
+    let awaitingAnswer: Round | null = null;
+    const sinceWake = () => now() - wakeAt;
     let idleTimer: NodeJS.Timeout | undefined;
     let limitTimer: NodeJS.Timeout | undefined;
     const rounds: Round[] = [];
@@ -107,6 +123,7 @@ export function createConversations({
     const addRound = (user: string) => {
       rounds.push({ user, assistant: "", firstAudioMs: pendingFirstAudioMs, tools: [] });
       pendingFirstAudioMs = null;
+      awaitingAnswer = null;
       roundAt = now();
       return rounds[rounds.length - 1];
     };
@@ -182,6 +199,19 @@ export function createConversations({
     function output(pcm: Buffer) {
       const t = now();
       const loud = rms(pcm) >= LOUD_RMS;
+      if (loud) {
+        firstOutputMs ??= sinceWake();
+        for (let i = 0; i < pcm.length - 1; i += 2) {
+          const sample = pcm.readInt16LE(i);
+          loudOut.sumSquares += sample ** 2;
+          loudOut.peak = Math.max(loudOut.peak, Math.abs(sample));
+        }
+        loudOut.samples += pcm.length >> 1;
+        if (awaitingAnswer && lastLoudInputAt !== null) {
+          awaitingAnswer.answerMs = Math.max(0, t - lastLoudInputAt);
+          awaitingAnswer = null;
+        }
+      }
       if (loud) silentSince = null;
       else silentSince ??= t;
       const answerOver = silentSince !== null && t - silentSince >= ANSWER_END_SILENCE_MS;
@@ -229,7 +259,7 @@ export function createConversations({
       if (isRadioStop(heard)) {
         lastUtterance = "";
         const at = now();
-        void tools.callTool("radio_stop", {}, { deviceId: link.device.id }).then(() => r.tools.push({ name: "radio_stop", ms: now() - at }));
+        void tools.callTool("radio_stop", {}, { deviceId: link.device.id }).then(() => r.tools.push({ name: "radio_stop", ms: now() - at, at: at - wakeAt }));
       }
     });
     const assistant = createTranscript(OUTPUT_TRANSCRIPT_DELTA, [INPUT_TRANSCRIPT_DELTA, SESSION_CLOSED], (text, final) => {
@@ -248,15 +278,19 @@ export function createConversations({
       (active) => {
         delegating = active;
         if (active) pauseIdle();
-        else restartIdle();
+        else {
+          awaitingAnswer = rounds.at(-1) ?? null;
+          restartIdle();
+        }
       },
       async (req) => {
         user.end();
         return tools.approve(req);
       },
-      (name, ms) => round().tools.push({ name, ms }),
+      (name, ms) => round().tools.push({ name, ms, at: sinceWake() - ms }),
       now,
       (u) => addUsage(round(), u),
+      (ms) => (round().backendMs ??= []).push(ms),
     );
 
     function onEvent(raw: unknown) {
@@ -270,6 +304,7 @@ export function createConversations({
       if (e.type === SESSION_STARTED) {
         startedAt = now();
         prunePending();
+        if (pending.length) firstInputMs ??= sinceWake();
         for (const p of pending) live.appendAudio(p.pcm);
         pending = [];
         limitTimer = setTimeout(() => stopNow("limit"), settings.getLive().sessionMaxS * 1000);
@@ -311,13 +346,18 @@ export function createConversations({
         billedSeconds: liveEnd.billedSeconds,
         wallSeconds: (endedAt - wakeAt) / 1000,
         setupMs: startedAt === null ? null : startedAt - wakeAt,
+        openMs,
+        firstInputMs,
+        firstOutputMs,
+        outRmsDb: loudOut.samples ? dbfs(Math.sqrt(loudOut.sumSquares / loudOut.samples)) : null,
+        outPeakDb: loudOut.samples ? dbfs(loudOut.peak) : null,
         endReason: reason,
         overLimit,
         rounds,
       });
     }
 
-    const live = openLive({ url: config.liveWsUrl, apiKey: config.openaiApiKey, session: buildSession(greeting, currentName()), onEvent, onEnd: finished });
+    const live = openLive({ url: config.liveWsUrl, apiKey: config.openaiApiKey, session: buildSession(greeting, currentName()), onOpen: () => (openMs = sinceWake()), onEvent, onEnd: finished });
     const watched = {
       startedAt: wakeAt,
       terminate() {
@@ -344,7 +384,10 @@ export function createConversations({
         if (reason || farewell) return;
         if (rms(pcm16k) >= LOUD_RMS) lastLoudInputAt = now();
         const pcm = upsample(pcm16k);
-        if (startedAt !== null) return live.appendAudio(pcm);
+        if (startedAt !== null) {
+          firstInputMs ??= sinceWake();
+          return live.appendAudio(pcm);
+        }
         pending.push({ at: now(), pcm });
         prunePending();
       },

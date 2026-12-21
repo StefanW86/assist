@@ -596,7 +596,7 @@ describe("Werkzeuge auf dem Geräte-Weg", () => {
     dev.send("stop");
     await vi.waitFor(() => expect(env.records).toHaveLength(1));
     expect(env.records[0].rounds).toEqual([
-      { user: "Ist die Haustür zu?", assistant: "Ja, sie ist abgeschlossen.", firstAudioMs: null, tools: [{ name: "ha_get_state", ms: expect.any(Number) }] },
+      { user: "Ist die Haustür zu?", assistant: "Ja, sie ist abgeschlossen.", firstAudioMs: null, tools: [{ name: "ha_get_state", ms: expect.any(Number), at: expect.any(Number) }] },
       { user: "Danke", assistant: "Gern.", firstAudioMs: null, tools: [] },
     ]);
   });
@@ -962,7 +962,10 @@ describe("loadSession-Läufe", () => {
 });
 
 describe("Zeitachse und Pegel im Gesprächssatz (feste Uhr)", () => {
-  const response = (s: FakeSession, type: string) => s.emit({ type: "response.event", event: { type } });
+  const response = async (s: FakeSession, type: string) => {
+    s.emit({ type: "response.event", event: { type } });
+    await delay(50); // die Uhr bleibt stehen, bis der Server das Ereignis verarbeitet hat
+  };
 
   async function clocked(opts: { startDelayMs?: number } = {}) {
     const clock = { t: 0 };
@@ -985,8 +988,7 @@ describe("Zeitachse und Pegel im Gesprächssatz (feste Uhr)", () => {
     clock.t = 100;
     dev.ws.send(loudMic());
     await delay(50);
-    await vi.waitFor(() => expect(env.fake.sessions[0].sent.some((e) => e.type === "session.started")).toBe(true));
-    expect(clock.t).toBe(700);
+    await vi.waitFor(() => expect(clock.t).toBe(700));
     clock.t = 1500;
     env.fake.sessions[0].speak(300);
     await vi.waitFor(() => expect(dev.lastPhase()?.phase).toBe("speaking"), { timeout: 2000 });
@@ -1016,16 +1018,16 @@ describe("Zeitachse und Pegel im Gesprächssatz (feste Uhr)", () => {
     say(s, "Ist die Tür zu");
     s.emit({ type: "session.delegation.created" });
     clock.t = 1000;
-    response(s, "response.created");
+    await response(s, "response.created");
     clock.t = 1500;
     s.emit({ type: "response.event", event: { type: "response.output_item.done", item: { type: "function_call", name: "ha_get_state", call_id: "c1", arguments: JSON.stringify({ entity_id: "lock.haustuer" }) } } });
     await vi.waitFor(() => expect(s.received.some((e) => e.type === "response.create")).toBe(true), { timeout: 3000 });
     clock.t = 1600;
-    response(s, "response.completed");
+    await response(s, "response.completed");
     clock.t = 2600;
-    response(s, "response.created");
+    await response(s, "response.created");
     clock.t = 3000;
-    response(s, "response.completed");
+    await response(s, "response.completed");
     await delay(100);
     clock.t = 3200;
     s.speak(300);
@@ -1048,9 +1050,11 @@ describe("Zeitachse und Pegel im Gesprächssatz (feste Uhr)", () => {
     await delay(50);
     s.emit({ type: "session.delegation.created" });
     say(s, "Eins");
+    s.emit({ type: "session.output_transcript.delta", delta: "Moment" });
+    await delay(50);
     clock.t = 1000;
-    response(s, "response.created");
-    response(s, "response.completed");
+    await response(s, "response.created");
+    await response(s, "response.completed");
     await delay(50);
     // Delegation fertig, vor der Antwort kommt eine neue Äußerung
     dev.ws.send(loudMic());
@@ -1064,7 +1068,8 @@ describe("Zeitachse und Pegel im Gesprächssatz (feste Uhr)", () => {
     dev.send("stop");
     await vi.waitFor(() => expect(env.records).toHaveLength(1));
     const rounds = env.records[0].rounds;
-    expect(rounds[0]).toMatchObject({ user: "Hallo", answerMs: null, backendMs: [] });
+    expect(rounds[0]).toMatchObject({ user: "Hallo" });
+    expect(rounds[0].backendMs ?? []).toEqual([]);
     expect(rounds.map((r) => r.answerMs ?? null)).toEqual(rounds.map(() => null));
   });
 

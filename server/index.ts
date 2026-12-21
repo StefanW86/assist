@@ -13,6 +13,7 @@ import { loadConfig } from "./config.ts";
 import { createMcpClient } from "./mcp/client.ts";
 import { ConfirmationStore } from "./ha/guard.ts";
 import { createLiveClient } from "./live.ts";
+import { logConversation } from "./measure/log.ts";
 import { openMeasureStore } from "./measure/store.ts";
 import { openSettingsStore } from "./settings/store.ts";
 import { openSoundStore } from "./sounds/store.ts";
@@ -30,7 +31,12 @@ const ha = createMcpClient(config.haMcpUrl, config.haToken);
 const schedule = openScheduleStore(join(config.dataDir, "assist.db"), Date.now);
 const radio = createRadio({ ha, settings });
 const tools = createTools({ ha, config, settings, store: new ConfirmationStore(Date.now), schedule, radio });
-const conversations = createConversations({ settings, config, tools, onEnd: (r) => measure.add({ source: "device", ...r }) });
+const conversations = createConversations({
+  settings,
+  config,
+  tools,
+  onEnd: (r) => logConversation(join(config.dataDir, "conversations.log"), measure.add({ source: "device", ...r }), r),
+});
 const devices = config.devicePort ? await startDeviceServer({ port: config.devicePort, settings, sounds, onConnect: conversations.attach }) : null;
 if (devices) console.log(`Geräte-Port ${devices.port}`);
 const scheduler = createScheduler({ store: schedule, ring: (id, kind) => devices?.send(id, ring(sounds.ringUrl(kind, config))) ?? false, now: Date.now });
