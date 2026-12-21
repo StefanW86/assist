@@ -383,6 +383,7 @@ export function createConversations({
           warm = false;
           openMs = null;
           live = connect();
+          restartIdle();
         },
       });
       return l;
