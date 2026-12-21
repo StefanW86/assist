@@ -72,7 +72,7 @@ Dazu:
 - **Standby:** nicht möglich (nur WebRTC).
 - **Ton vor dem Wecken puffern:** verworfen. Der Server puffert schon ab dem Wecken (10 s) und schickt den Ton nach `session.started` nach; davor sendet das Gerät nichts.
 - **Wecken vor dem Aktivierungston (gewählt)** gegen neue Firmware-Aktion „nur wecken“: Die YAML-Änderung genügt. Eine eigene Aktion würde die Begrüßung abschneiden, sobald das Mikrofon öffnet (`start_session` unterbricht laufende Ausgabe).
-- **Zwischenspeicher für HA-Entitäten (gewählt):** Liste je Domain 10 min, Zustände frisch. Ein Zwischenspeicher ganzer Ergebnisse wäre einfacher, lieferte aber veraltete Zustände.
+- **Zwischenspeicher für HA-Entitäten:** zunächst gewählt (Liste je Domain 10 min, Zustände frisch), nach der Messung verworfen und zurückgebaut: Suche mit Domain 352 ms, Zwischenspeicher kalt ≈ 830 ms, warm für eine ganze Domain 480 ms. Langsam ist nur die Suche ohne Domain (3–5 s).
 - **Zwischenspeicher für MCP-Lesezugriffe:** verworfen. Die Aufrufe dauern 50–210 ms; teuer sind die Modell-Anfragen dazwischen. Änderungen in der MyPantry-App würden nicht bemerkt.
 - **Zwischenmeldung per `session.commentary.append`:** verworfen. Im Versuch bestätigte die API das Ereignis, sprach aber nichts. Die automatische Ansage zu Beginn gibt es schon.
 - **Stimme lauter über den gespeicherten Regler:** verworfen, der Wert 100 % ist in Prod gespeichert und bliebe. Gewählt: feste Grundverstärkung, der Regler wirkt zusätzlich.
@@ -95,7 +95,7 @@ Dazu:
 10. Neue Einstellung „Reasoning des Backends“ (aus, niedrig, mittel, hoch), Standard niedrig. Sie gilt für beide Backend-Modelle.
 11. `parallel_tool_calls: true`; der Backend-Prompt verlangt, unabhängige Werkzeuge im selben Schritt aufzurufen.
 12. Der Sprach-Prompt folgt der Doku: Für `gpt-live-1.1` und `gpt-live-1.2` heißt es „Delegiere an das Backend“, nur für `gpt-live-1` bleibt `<|SpawnThinking|>`. Dazu die Regel, beim Delegieren zuerst einen kurzen Satz zu sagen.
-13. `ha_search` mit Domain nutzt eine zwischengespeicherte Entitätenliste und holt die Zustände frisch.
+13. ~~`ha_search` mit Domain nutzt eine zwischengespeicherte Entitätenliste und holt die Zustände frisch.~~ Nach der Messung zurückgenommen (kein Gewinn, siehe Approaches).
 14. Empfehlung zum Backend-Modell nach dem Messlauf. Die Doku nennt `gpt-6-luna` als Start und `gpt-6-sol` für komplexere Aufgaben.
 
 **Teil D – Lautstärke**

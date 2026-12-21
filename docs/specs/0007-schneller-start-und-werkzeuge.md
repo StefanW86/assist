@@ -7,7 +7,7 @@
 - **Vorab vom Nutzer:** keine. Nach dem Merge: Gerät mit der neuen YAML flashen und am Gerät abnehmen (Abschnitt 10).
 
 ## 1. Umfang
-Der Geräte-Weg wird messbar (eine Logzeile je Gespräch, Messlauf gegen die echte API) und schneller: vorab geöffneter Socket zu GPT Live, Wecken vor dem Aktivierungston, niedriges Reasoning und parallele Werkzeug-Aufrufe im Backend, zwischengespeicherte HA-Entitätenliste. Die Stimme wird am Gerät um 9,5 dB angehoben.
+Der Geräte-Weg wird messbar (eine Logzeile je Gespräch, Messlauf gegen die echte API) und schneller: vorab geöffneter Socket zu GPT Live, Wecken vor dem Aktivierungston, niedriges Reasoning und parallele Werkzeug-Aufrufe im Backend. Die Stimme wird am Gerät um 9,5 dB angehoben.
 
 **Nicht im Umfang:** dauerhaft offene Sitzung, Standby, Ton von vor dem Aktivierungswort, Zwischenspeicher für MCP-Lesezugriffe, Zwischenmeldung während laufender Aufgaben, Schnellmodus, `speech_eagerness`, Vorab-Kontext für die Wiki-Regelseite, Änderungen an `va_pipecat`, neue E2E-Tests und E2E-Läufe (Wunsch des Nutzers).
 
@@ -23,7 +23,7 @@ Bestehendes Projekt, Befehle laut `CLAUDE.md`. Kein neues Paket. Node liegt unte
 | Messlauf (echte API, kostet Sitzungsminuten) | `node scripts/bench.ts --env .env.preview` |
 | YAML prüfen | `docker run --rm -v "$TMP":/config esphome/esphome:2026.11.3 config /config/respeaker-assist.yaml` (`$TMP`: Kopie der YAML und `secrets.yaml` mit Platzhaltern, nichts davon ins Repo) |
 
-Neu: `server/measure/log.ts`, `server/live-warm.ts`, `server/ha/entityCache.ts`, `scripts/bench.ts`, `docs/specs/0007-schneller-start-und-werkzeuge/messwerte.md`.
+Neu: `server/measure/log.ts`, `server/live-warm.ts`, `scripts/bench.ts`, `docs/specs/0007-schneller-start-und-werkzeuge/messwerte.md`.
 
 ## 3. Datenmodell
 **Logzeile** (`DATA_DIR/conversations.log`, je Geräte-Gespräch eine Zeile JSON, Zeiten in ms ab dem Wecken, `null` = nicht eingetreten):
@@ -78,10 +78,7 @@ Keine Gesprächstexte, keine Adressen, keine Token.
 - **REQ-17** Der Backend-Prompt verlangt, voneinander unabhängige Werkzeuge im selben Schritt aufzurufen.
 - **REQ-18** Der Sprach-Prompt richtet sich nach dem Live-Modell: Für `gpt-live-1` bleibt `Generate <|SpawnThinking|> when:` / `Do not generate <|SpawnThinking|> when:`. Für `gpt-live-1.1` und `gpt-live-1.2` steht `Delegate to the backend when:` / `Do not delegate when:`, und die Regel lautet „…, ohne an das Backend zu delegieren“. In beiden Fassungen steht die Regel, beim Delegieren zuerst einen kurzen Satz zu sagen, dass nachgeschaut bzw. es erledigt wird.
 - **REQ-19** Der Messlauf nimmt die Reasoning-Stufe als Option.
-- **REQ-20** `ha_search` mit `domain`: Die Liste der Entitäten (ID, Name, Domain, Bereich) kommt bis zu 10 min aus dem Zwischenspeicher, die Zustände kommen bei jedem Aufruf frisch aus einem einzigen `ha_get_state` mit allen IDs. Ergebnis wie bisher: höchstens 50 Einträge mit `entity_id`, `friendly_name`, `domain`, `state`, `area`, gefiltert nach der Allowlist.
-- **REQ-21** `ha_search` mit `domain` und `query`: Treffer sind Einträge, deren Name oder ID die Anfrage enthält (Groß- und Kleinschreibung egal). Gibt es keinen, geht die Anfrage wie bisher an ha-mcp.
-- **REQ-22** `ha_search` ohne `domain` bleibt unverändert.
-- **REQ-23** Eine Liste, die ha-mcp unvollständig liefert (`entity_has_more`), wird nicht zwischengespeichert; der Aufruf läuft dann wie bisher. Scheitert der Abruf der Liste oder der Zustände, meldet das Werkzeug den Fehler, und nichts Veraltetes wird geliefert. Fehlt eine Entität in den Zuständen, entfällt sie im Ergebnis, und die Liste ihrer Domain wird verworfen.
+- **REQ-20 bis REQ-23** (Zwischenspeicher für HA-Entitäten) entfallen: gebaut, gemessen und zurückgenommen (Revert `fd1267f`). Die Suche mit Domain kostet 352 ms; der Zwischenspeicher brauchte kalt zwei Aufrufe (≈ 830 ms) und warm für eine ganze Domain 480 ms. `ha_search` verhält sich wie vor dieser Spec. Zahlen in [messwerte.md](0007-schneller-start-und-werkzeuge/messwerte.md).
 
 **Lautstärke**
 - **REQ-25** Die Stimme erreicht das Gerät bei „Verstärkung am Gerät“ 100 % mit dem Faktor 3,0, weich begrenzt wie bisher. Der Regler multipliziert zusätzlich (200 % → Faktor 6,0).
@@ -105,6 +102,7 @@ Keine Gesprächstexte, keine Adressen, keine Token.
 | Reasoning | Einstellung mit Standard Niedrig, keine Kopplung an das Modell | `none` und `low` nimmt die API für beide Modelle an |
 | Prompt-Reihenfolge | Zeitzeile bleibt vorn | 98 % der Eingabe-Token kommen schon aus dem Cache |
 | MCP-Lesezugriffe | kein Zwischenspeicher | 50–210 ms je Aufruf, veraltete Listen wären möglich |
+| HA-Entitäten | kein Zwischenspeicher | gemessen: mit Domain 352 ms, Zwischenspeicher kalt ≈ 830 ms, warm für eine Domain 480 ms; langsam ist nur die Suche ohne Domain (3–5 s) |
 | Grundverstärkung | 3,0 als Konstante | Stimme −23,6 dBFS RMS und −11,8 dBFS Spitze; ×3 hebt auf Radio-Pegel, die Spitze bleibt knapp am Knie des Begrenzers |
 | Messlauf | Skript ohne eigene Tests | dünne Hülle um den Produktivcode, Ergebnis sind die Messwerte |
 
@@ -130,7 +128,7 @@ Ebenen: Unit und Integration mit Vitest. Keine E2E. Testdaten: eigene DB und eig
 | T02 | Messlauf und Baseline | T01 | [T02](0007-schneller-start-und-werkzeuge/T02.md) |
 | T03 | Bereitschafts-Socket | T02 | [T03](0007-schneller-start-und-werkzeuge/T03.md) |
 | T04 | Backend: Reasoning, parallele Aufrufe, Prompts | T03 | [T04](0007-schneller-start-und-werkzeuge/T04.md) |
-| T05 | Zwischenspeicher für HA-Entitäten | T02 | [T05](0007-schneller-start-und-werkzeuge/T05.md) |
+| T05 | Zwischenspeicher für HA-Entitäten (zurückgenommen, siehe REQ-20 bis REQ-23) | T02 | [T05](0007-schneller-start-und-werkzeuge/T05.md) |
 | T06 | Grundverstärkung der Stimme | T03, T04 | [T06](0007-schneller-start-und-werkzeuge/T06.md) |
 | T07 | Wecken vor dem Aktivierungston | – | [T07](0007-schneller-start-und-werkzeuge/T07.md) |
 | T08 | Messwerte nachher, Empfehlung, Doku | T03, T04, T05, T06 | [T08](0007-schneller-start-und-werkzeuge/T08.md) |
