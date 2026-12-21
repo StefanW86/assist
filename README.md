@@ -25,6 +25,7 @@ npm run dev:web        # Vite-Dev-Server
 | `LIVE_BACKEND_MODEL` | Backend-Modell für Delegation (Default `gpt-6-luna`) |
 | `SETTINGS_KEY` | 64 Hex-Zeichen (`openssl rand -hex 32`), verschlüsselt die MCP-Tokens in den Einstellungen; Pflicht. Geht der Schlüssel verloren, müssen die Tokens neu eingetragen werden |
 | `DATA_DIR` | Verzeichnis der Datenbank `assist.db` (Default `./data`; im Container das Volume `assist-data` unter `/app/data`) |
+| `LIVE_WARM` | `1` (Default): Bereitschafts-Socket zu GPT Live, solange ein Gerät verbunden ist, für schnelleren Sitzungsstart; `0` schaltet ihn ab |
 | `PORT` | Port des Servers (Default `8080`) |
 | `DEVICE_PORT` | Port des Geräte-Endpunkts `/device/ws` (z. B. `8091`); Pflicht für `docker compose`, im Container und auf dem Host gleich |
 | `DEVICE_BIND` | LAN-IP des Hosts, an die `DEVICE_PORT` gebunden wird (z. B. `192.168.178.222`); Pflicht für `docker compose` |
@@ -47,6 +48,10 @@ Der Geräte-Port (`DEVICE_BIND:DEVICE_PORT`) ist nur im LAN veröffentlicht und 
 2. Kosten: 0,05 $ je Sitzungsminute. Eine Sitzung läuft nur zwischen Aktivierungswort und Ende des Nachfrage-Fensters.
 3. Die Testseite zeigt Aufbau, ersten Ton, Sekunden und Kosten je Sitzung.
 4. MyPantry für das Gerät auf Bestätigung „nie“ stellen, sonst fragt das Gerät bei jedem Schreibzugriff nach.
+
+**Logdatei:** Jedes Geräte-Gespräch schreibt eine JSON-Zeile nach `DATA_DIR/conversations.log` (Gerät, Start/Ende, berechnete und Wanduhr-Sekunden, `openMs`, `setupMs`, `firstOutputMs`, Pegel, Endegrund, `warm`, Runden mit Werkzeugzeiten). Ansehen: `docker compose exec assist tail -n 5 /app/data/conversations.log`.
+
+**Messlauf:** `node scripts/bench.ts --env .env.preview [--runs 3] [--backend gpt-6-sol] [--effort low] [--szenario aufbau|fragen|alle]` führt Gespräche gegen die echte OpenAI-API (kostet Sitzungsminuten) und gibt Median/Minimum/Maximum je Messwert aus; Ergebnisse in `docs/specs/0007-schneller-start-und-werkzeuge/messwerte.md`. `LIVE_WARM=0 node scripts/bench.ts …` misst ohne Bereitschafts-Socket.
 
 Gemessene Abweichung: Der Sitzungsaufbau dauert 0,85–1,6 s statt des Ziels < 500 ms (Ursache: Aufbau bei OpenAI).
 
