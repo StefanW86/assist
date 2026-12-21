@@ -14,6 +14,7 @@ export type Config = {
   devicePort?: number;
   deviceBind?: string;
   liveWsUrl: string;
+  liveWarm: boolean;
 };
 
 const list = (v: string | undefined): string[] =>
@@ -47,5 +48,6 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     devicePort: env.DEVICE_PORT ? Number(env.DEVICE_PORT) : undefined,
     deviceBind: env.DEVICE_BIND || undefined,
     liveWsUrl: env.OPENAI_LIVE_WS_URL || "wss://api.openai.com/v1/live/sessions",
+    liveWarm: env.LIVE_WARM !== "0",
   };
 }

@@ -12,6 +12,7 @@ export function logConversation(file: string, id: number, c: ConversationRecord)
     end: c.endReason,
     billedS: c.billedSeconds,
     wallS: c.wallSeconds,
+    warm: c.warm,
     openMs: c.openMs,
     startMs: c.setupMs,
     firstInputMs: c.firstInputMs,

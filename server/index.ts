@@ -13,6 +13,7 @@ import { loadConfig } from "./config.ts";
 import { createMcpClient } from "./mcp/client.ts";
 import { ConfirmationStore } from "./ha/guard.ts";
 import { createLiveClient } from "./live.ts";
+import { createWarmSocket } from "./live-warm.ts";
 import { logConversation } from "./measure/log.ts";
 import { openMeasureStore } from "./measure/store.ts";
 import { openSettingsStore } from "./settings/store.ts";
@@ -31,10 +32,12 @@ const ha = createMcpClient(config.haMcpUrl, config.haToken);
 const schedule = openScheduleStore(join(config.dataDir, "assist.db"), Date.now);
 const radio = createRadio({ ha, settings });
 const tools = createTools({ ha, config, settings, store: new ConfirmationStore(Date.now), schedule, radio });
+const warmSocket = config.liveWarm ? createWarmSocket({ url: config.liveWsUrl, apiKey: config.openaiApiKey }) : undefined;
 const conversations = createConversations({
   settings,
   config,
   tools,
+  warmSocket,
   onEnd: (r) => logConversation(join(config.dataDir, "conversations.log"), measure.add({ source: "device", ...r }), r),
 });
 const devices = config.devicePort ? await startDeviceServer({ port: config.devicePort, settings, sounds, onConnect: conversations.attach }) : null;
@@ -65,6 +68,7 @@ serve({ fetch: app.fetch, port: config.port }, (info) => console.log(`assist lä
 for (const signal of ["SIGTERM", "SIGINT"] as const) {
   process.once(signal, async () => {
     scheduler.stop();
+    warmSocket?.stop();
     await conversations.closeAll("shutdown");
     process.exit(0);
   });

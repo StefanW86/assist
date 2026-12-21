@@ -14,7 +14,7 @@ const config: Config = {
   liveBackendModel: "m",
   port: 8080,
   settingsKey: "ab".repeat(32),
-  dataDir: "./data", liveWsUrl: "wss://live.test/sessions",
+  dataDir: "./data", liveWsUrl: "wss://live.test/sessions", liveWarm: false,
 };
 
 const mk = (now = () => 0) => createApp({ config, live: undefined as never, ha: { callTool: async () => null }, settings: undefined as never, now });

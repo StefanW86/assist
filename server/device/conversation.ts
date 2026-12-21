@@ -1,7 +1,8 @@
 import type { Config } from "../config.ts";
 import { addUsage, createDelegationHandler, createTranscript, DELEGATION_CREATED, INPUT_TRANSCRIPT_DELTA, OUTPUT_TRANSCRIPT_DELTA, SESSION_CLOSED } from "../delegation.ts";
 import { sessionFromSettings } from "../live.ts";
-import { type LiveEnd, openLiveSession } from "../live-ws.ts";
+import type { WarmSocket } from "../live-warm.ts";
+import { type LiveEnd, type LiveSession, openLiveSession } from "../live-ws.ts";
 import { FAREWELL_PROMPT, greetingPrompt, speakerHint } from "../prompt.ts";
 import { isRadioStop } from "../radio/intent.ts";
 import type { SettingsStore } from "../settings/store.ts";
@@ -17,6 +18,8 @@ const LOUD_RMS = 500;
 const ANSWER_END_SILENCE_MS = 600;
 const PRE_START_BUFFER_MS = 10_000;
 const IDLE_GRACE_MS = 1500;
+/** Frist für `session.started` auf dem Bereitschafts-Socket, danach eine frische Verbindung. */
+const WARM_START_TIMEOUT_MS = 2000;
 const WATCHDOG_GRACE_MS = 10_000;
 /** dBFS bezogen auf 32768, eine Nachkommastelle. */
 const dbfs = (amplitude: number) => Math.round(20 * Math.log10(amplitude / 32768) * 10) / 10;
@@ -40,6 +43,8 @@ export type ConversationRecord = {
   outPeakDb: number | null;
   endReason: EndReason;
   overLimit: boolean;
+  /** Die Sitzung lief auf dem Bereitschafts-Socket. */
+  warm: boolean;
   rounds: Round[];
 };
 
@@ -54,6 +59,7 @@ export function createConversations({
   openLive = openLiveSession,
   now = Date.now,
   farewellLimits = { startMs: 3000, maxMs: 8000 },
+  warmSocket,
   onEnd,
 }: {
   settings: SettingsStore;
@@ -63,6 +69,7 @@ export function createConversations({
   now?: () => number;
   /** Verabschiedung: Frist bis zum Beginn der Ausgabe und Höchstdauer der Ausgabe. */
   farewellLimits?: { startMs: number; maxMs: number };
+  warmSocket?: WarmSocket;
   onEnd: (record: ConversationRecord) => void;
 }) {
   const open = new Set<Conversation>();
@@ -353,11 +360,37 @@ export function createConversations({
         outPeakDb: loudOut.samples ? dbfs(loudOut.peak) : null,
         endReason: reason,
         overLimit,
+        warm,
         rounds,
       });
     }
 
-    const live = openLive({ url: config.liveWsUrl, apiKey: config.openaiApiKey, session: buildSession(greeting, currentName()), onOpen: () => (openMs = sinceWake()), onEvent, onEnd: finished });
+    const session = buildSession(greeting, currentName());
+    // Ereignisse eines verworfenen Bereitschafts-Sockets zählen nicht mehr.
+    const connect = (socket?: WebSocket): LiveSession => {
+      const l: LiveSession = openLive({
+        url: config.liveWsUrl,
+        apiKey: config.openaiApiKey,
+        session,
+        socket,
+        startTimeoutMs: socket ? WARM_START_TIMEOUT_MS : undefined,
+        onOpen: () => (openMs = sinceWake()),
+        onEvent: (e) => live === l && onEvent(e),
+        onEnd(e) {
+          if (live !== l) return;
+          if (!socket || startedAt !== null || reason) return finished(e);
+          // Der Bereitschafts-Socket kam nicht zum Start: frische Verbindung, der Puffer `pending` geht dort hinaus.
+          warm = false;
+          openMs = null;
+          live = connect();
+        },
+      });
+      return l;
+    };
+    const ready = warmSocket?.take();
+    let warm = !!ready;
+    if (ready) openMs = 0;
+    let live = connect(ready);
     const watched = {
       startedAt: wakeAt,
       terminate() {
@@ -402,9 +435,12 @@ export function createConversations({
   }
 
   const lastWake = new Map<number, number>();
+  const links = new Set<DeviceLink>();
   return {
     attach(link: DeviceLink) {
       reload();
+      links.add(link);
+      warmSocket?.start();
       let turnId = 0;
       let conv: Conversation | null = null;
       link.on("message", (msg) => {
@@ -424,7 +460,11 @@ export function createConversations({
         else void conv.end("stop");
       });
       link.on("audio", (pcm) => conv?.input(pcm));
-      link.on("close", () => void conv?.end("disconnect"));
+      link.on("close", () => {
+        links.delete(link);
+        if (!links.size) warmSocket?.stop();
+        void conv?.end("disconnect");
+      });
     },
     openCount: () => open.size,
     deviceState: (id: number) => ({

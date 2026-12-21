@@ -1198,7 +1198,8 @@ describe("Bereitschafts-Socket", () => {
 
   for (const variant of ["antwortet nicht", "bricht vor session.started ab"] as const) {
     it(`Bereitschafts-Socket ${variant} → frische Verbindung mit session.start, Ton vollständig und in Reihenfolge, kein error`, async () => {
-      const env = await setup({ warm: true });
+      // Fenster länger als die Startfrist des Bereitschafts-Sockets
+      const env = await setup({ warm: true, live: { followUpS: 5 } });
       env.fake.options.ignoreStart = true;
       const dev = await ready(env);
       env.fake.options.ignoreStart = false;
@@ -1228,7 +1229,7 @@ describe("Bereitschafts-Socket", () => {
   }
 
   it("Rückfall scheitert ebenfalls → error session_failed und idle; nächstes Wecken funktioniert", async () => {
-    const env = await setup({ warm: true });
+    const env = await setup({ warm: true, live: { followUpS: 5 } });
     env.fake.options.ignoreStart = true;
     const dev = await ready(env);
     env.fake.options.ignoreStart = false;

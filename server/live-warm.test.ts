@@ -12,7 +12,7 @@ async function until(cond: () => boolean) {
   for (let i = 0; i < 100 && !cond(); i++) await tick(20);
   expect(cond()).toBe(true);
 }
-const FAKE = { toFake: ["setTimeout", "clearTimeout"] as const };
+const FAKE = { toFake: ["setTimeout", "clearTimeout"] } satisfies Parameters<typeof vi.useFakeTimers>[0];
 
 const cleanup: (() => unknown)[] = [];
 afterEach(async () => {

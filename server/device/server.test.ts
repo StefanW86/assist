@@ -20,7 +20,7 @@ const config: Config = {
   port: 8080,
   settingsKey: KEY,
   dataDir: "./data",
-  liveWsUrl: "wss://live.test/sessions",
+  liveWsUrl: "wss://live.test/sessions", liveWarm: false,
 };
 
 const cleanup: (() => unknown)[] = [];

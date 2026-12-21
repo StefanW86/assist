@@ -8,6 +8,7 @@ import { loadConfig } from "../server/config.ts";
 import { createConversations, type ConversationRecord } from "../server/device/conversation.ts";
 import type { DeviceLink } from "../server/device/server.ts";
 import { ConfirmationStore } from "../server/ha/guard.ts";
+import { createWarmSocket } from "../server/live-warm.ts";
 import { openLiveSession } from "../server/live-ws.ts";
 import { createMcpClient } from "../server/mcp/client.ts";
 import { createRadio } from "../server/radio/radio.ts";
@@ -57,6 +58,13 @@ async function questionAudio(text: string, i: number): Promise<Buffer> {
 }
 
 const ha = createMcpClient(config.haMcpUrl, config.haToken);
+let warmReady!: () => void;
+const warmOpen = new Promise<void>((r) => (warmReady = r));
+const warmSocket = config.liveWarm ? createWarmSocket({ url: config.liveWsUrl, apiKey: config.openaiApiKey, onReady: () => warmReady() }) : undefined;
+if (warmSocket) {
+  warmSocket.start();
+  await warmOpen;
+}
 
 type Run = { record: ConversationRecord; executed: string[] };
 
@@ -81,7 +89,7 @@ async function converse(kind: "aufbau" | "frage", question?: Buffer): Promise<Ru
   let started!: () => void;
   const sessionStarted = new Promise<void>((r) => (started = r));
   const openLive: typeof openLiveSession = (o) => openLiveSession({ ...o, onEvent: (e) => ((e as { type?: string }).type === "session.started" && started(), o.onEvent(e)) });
-  const conversations = createConversations({ settings, config, tools, openLive, onEnd: resolveEnd });
+  const conversations = createConversations({ settings, config, tools, openLive, warmSocket, onEnd: resolveEnd });
 
   const handlers: Record<string, ((x: never) => void)[]> = {};
   let followUpAt: number | null = null;
@@ -166,6 +174,7 @@ for (let run = 1; run <= runs; run++) {
   if (szenario !== "fragen") collect("Aufbau", await converse("aufbau"));
   if (szenario !== "aufbau") for (const [i, q] of QUESTIONS.entries()) collect(`Frage ${i + 1} (${q})`, await converse("frage", audio[i]), i);
 }
+warmSocket?.stop();
 await ha.close();
 
 const median = (v: number[]) => {

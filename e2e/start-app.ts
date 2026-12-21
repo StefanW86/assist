@@ -10,6 +10,7 @@ Object.assign(process.env, {
   DEVICE_PORT: devicePort,
   DEVICE_BIND: "127.0.0.1",
   OPENAI_LIVE_WS_URL: `ws://127.0.0.1:${livePort}/v1/live/sessions`,
+  LIVE_WARM: "0",
   APP_PASSWORD: "e2e-pass",
   OPENAI_API_KEY: "sk-e2e-dummy",
   SESSION_SECRET: "e2e-session-secret-e2e-session-secret",

@@ -18,7 +18,7 @@ const config: Config = {
   liveBackendModel: "backend-model-x",
   port: 8080,
   settingsKey: "ab".repeat(32),
-  dataDir: "./data", liveWsUrl: "wss://live.test/sessions",
+  dataDir: "./data", liveWsUrl: "wss://live.test/sessions", liveWarm: false,
 };
 
 const NOW = Date.parse("2026-12-13T17:20:00Z");
