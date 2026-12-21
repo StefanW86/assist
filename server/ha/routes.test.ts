@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createApp } from "../app.ts";
+import { ConfirmationStore } from "./guard.ts";
+import { haTools } from "./routes.ts";
 import type { Config } from "../config.ts";
 import type { McpClient } from "../mcp/client.ts";
 
@@ -148,17 +150,11 @@ describe("HA tool endpoints", () => {
     });
   });
 
-  it("ha_search mit domain: query optional, sonst Pflicht", async () => {
+  it("ha_search: query bzw. domain werden geprueft", async () => {
     const s = await setup();
-    await s.tool("ha_search", { domain: "light" });
-    await s.tool("ha_search", { domain: "light", query: "Küche" });
-    expect(s.calls.map((c) => [c.args.domain_filter, c.args.query])).toEqual([
-      ["light", undefined],
-      ["light", "Küche"],
-    ]);
     expect(await s.tool("ha_search", {})).toEqual({ error: "invalid_query" });
     expect(await s.tool("ha_search", { domain: 5 })).toEqual({ error: "invalid_domain" });
-    expect(s.calls.length).toBe(2);
+    expect(s.calls).toEqual([]);
   });
 
   it("ha_search ohne Allowlist liefert alle Entitaeten, ha_get_state entpackt .data", async () => {
@@ -249,5 +245,110 @@ describe("HA tool endpoints", () => {
     expect(await s.tool("ha_get_state", {})).toHaveProperty("error");
     expect(await s.tool("ha_call_service", { domain: "light", service: "turn_on", entity_id: "light.wohnzimmer", data: "x" })).toHaveProperty("error");
     expect(s.calls).toEqual([]);
+  });
+});
+
+describe("ha_search mit domain (Zwischenspeicher)", () => {
+  type Ent = { entity_id: string; friendly_name: string; domain: string; area: string };
+  const ent = (id: string, name: string): Ent => ({ entity_id: id, friendly_name: name, domain: id.split(".")[0], area: "A" });
+  const LIST = { list: [ent("light.kueche_decke", "Küche Decke"), ent("light.flur", "Flur")], more: false, states: {} as Record<string, string>, failList: false, failStates: false };
+
+  function setupCache(over: Partial<typeof LIST> = {}, allow: string[] | null = null) {
+    const st = { ...LIST, states: { "light.kueche_decke": "off", "light.flur": "on" }, ...over };
+    const calls: { name: string; args: Record<string, any> }[] = [];
+    let t = 0;
+    const ha: Pick<McpClient, "callTool"> = {
+      async callTool(name, args) {
+        calls.push({ name, args });
+        if (name === "ha_get_state") {
+          if (st.failStates) throw new Error("states down");
+          const ids = args.entity_id as string[];
+          return { data: { states: Object.fromEntries(ids.filter((i) => i in st.states).map((i) => [i, { state: st.states[i] }])), errors: ids.filter((i) => !(i in st.states)).map((entity_id) => ({ entity_id, error: "nf" })) } };
+        }
+        if (args.query !== undefined) return { entities: [{ entity_id: "light.spuele", state: "on" }] };
+        if (st.failList) throw new Error("list down");
+        return { entities: st.list, entity_has_more: st.more };
+      },
+    };
+    const tools = haTools(ha, { ...base, haEntityAllowlist: allow }, new ConfirmationStore(() => t), () => t);
+    return { st, calls, tools, advance: (ms: number) => (t += ms), lists: () => calls.filter((c) => c.name === "ha_search"), states: () => calls.filter((c) => c.name === "ha_get_state") };
+  }
+
+  it("Liste 10 min im Speicher, Zustaende immer frisch", async () => {
+    const s = setupCache();
+    const a = (await s.tools.ha_search({ domain: "light" })) as any[];
+    expect(a).toEqual([
+      { entity_id: "light.kueche_decke", friendly_name: "Küche Decke", domain: "light", state: "off", area: "A" },
+      { entity_id: "light.flur", friendly_name: "Flur", domain: "light", state: "on", area: "A" },
+    ]);
+    expect(s.lists()[0].args).toEqual({ domain_filter: "light", limit: 200, result_fields: ["entity_id", "friendly_name", "domain", "area"], fields: ["entities", "entity_has_more"], config_time_budget: 0.001 });
+    expect(s.states()[0].args).toEqual({ entity_id: ["light.kueche_decke", "light.flur"], fields: ["state"] });
+    s.st.states["light.flur"] = "off";
+    s.advance(600_000);
+    const b = (await s.tools.ha_search({ domain: "light" })) as any[];
+    expect(b[1].state).toBe("off");
+    expect([s.lists().length, s.states().length]).toEqual([1, 2]);
+    s.advance(1001);
+    await s.tools.ha_search({ domain: "light" });
+    expect(s.lists().length).toBe(2);
+  });
+
+  it("query trifft Name oder ID ohne Gross-/Kleinschreibung, ohne Aufruf mit query", async () => {
+    const s = setupCache();
+    expect(((await s.tools.ha_search({ domain: "light", query: "küche" })) as any[]).map((e) => e.entity_id)).toEqual(["light.kueche_decke"]);
+    expect(((await s.tools.ha_search({ domain: "light", query: "KUECHE_DECKE" })) as any[]).map((e) => e.state)).toEqual(["off"]);
+    expect(s.lists().every((c) => c.args.query === undefined)).toBe(true);
+  });
+
+  it("query ohne Treffer: Aufruf an ha-mcp wie bisher", async () => {
+    const s = setupCache();
+    expect(await s.tools.ha_search({ domain: "light", query: "spüle" })).toEqual([{ entity_id: "light.spuele", state: "on" }]);
+    expect(s.lists()[1].args).toMatchObject({ query: "spüle", domain_filter: "light", limit: 50, fields: ["entities"] });
+  });
+
+  it("ohne domain unveraendert", async () => {
+    const s = setupCache();
+    await s.tools.ha_search({ query: "x" });
+    expect(s.calls.length).toBe(1);
+    expect(s.calls[0].args).toEqual({ query: "x", limit: 50, result_fields: ["entity_id", "friendly_name", "domain", "state", "area"], fields: ["entities"], config_time_budget: 0.001 });
+  });
+
+  it("entity_has_more: nicht gespeichert, Ergebnis wie bisher", async () => {
+    const s = setupCache({ more: true });
+    await s.tools.ha_search({ domain: "light" });
+    await s.tools.ha_search({ domain: "light" });
+    expect(s.lists().length).toBe(4);
+    expect(s.lists()[1].args).toMatchObject({ domain_filter: "light", limit: 50 });
+    expect(s.states()).toEqual([]);
+  });
+
+  it("Allowlist: nur erlaubte Entitaet und ihre ID im Zustands-Aufruf", async () => {
+    const s = setupCache({}, ["light.flur"]);
+    expect(((await s.tools.ha_search({ domain: "light" })) as any[]).map((e) => e.entity_id)).toEqual(["light.flur"]);
+    expect(s.states()[0].args.entity_id).toEqual(["light.flur"]);
+  });
+
+  it("60 Entitaeten: 50 IDs, 50 Eintraege", async () => {
+    const list = Array.from({ length: 60 }, (_, i) => ent(`light.l${i}`, `L${i}`));
+    const s = setupCache({ list, states: Object.fromEntries(list.map((e) => [e.entity_id, "on"])) });
+    expect(((await s.tools.ha_search({ domain: "light" })) as any[]).length).toBe(50);
+    expect(s.states()[0].args.entity_id.length).toBe(50);
+  });
+
+  it("Fehler: Zustaende werfen -> wirft; Liste wirft -> wirft, naechster Aufruf neu", async () => {
+    const a = setupCache({ failStates: true });
+    await expect(a.tools.ha_search({ domain: "light" })).rejects.toThrow("states down");
+    const b = setupCache({ failList: true });
+    await expect(b.tools.ha_search({ domain: "light" })).rejects.toThrow("list down");
+    b.st.failList = false;
+    expect(((await b.tools.ha_search({ domain: "light" })) as any[]).length).toBe(2);
+    expect(b.lists().length).toBe(2);
+  });
+
+  it("fehlende ID in states: entfaellt, Liste wird neu geladen", async () => {
+    const s = setupCache({ states: { "light.flur": "on" } });
+    expect(((await s.tools.ha_search({ domain: "light" })) as any[]).map((e) => e.entity_id)).toEqual(["light.flur"]);
+    await s.tools.ha_search({ domain: "light" });
+    expect(s.lists().length).toBe(2);
   });
 });
