@@ -9,7 +9,7 @@ import type { SettingsStore } from "../settings/store.ts";
 import { createStopDetector } from "../stopWords.ts";
 import type { Tools } from "../tools.ts";
 import type { Round } from "../measure/store.ts";
-import { amplify, createUpsampler, rms } from "./audio.ts";
+import { amplifyVoice, createUpsampler, rms } from "./audio.ts";
 import { error, interrupt, phase } from "./protocol.ts";
 import type { DeviceLink } from "./server.ts";
 import { createWatchdog } from "./watchdog.ts";
@@ -95,7 +95,7 @@ export function createConversations({
     // Der Name kann seit dem Verbinden geändert worden sein.
     const currentName = () => settings.listDevices().find((d) => d.id === link.device.id)?.name ?? link.device.name;
     const upsample = createUpsampler();
-    const gain = settings.getLive().deviceGainPct / 100;
+    const gainPct = settings.getLive().deviceGainPct;
     let pending: { at: number; pcm: Buffer }[] = [];
     let startedAt: number | null = null;
     let reason: EndReason | null = null;
@@ -242,7 +242,7 @@ export function createConversations({
         setPhase("speaking");
       }
       if (!speaking) return;
-      link.sendAudio(amplify(pcm, gain));
+      link.sendAudio(amplifyVoice(pcm, gainPct));
       if (answerOver) {
         speaking = false;
         if (farewell) void end(farewell);
