@@ -113,6 +113,7 @@ describe("createWarmSocket", () => {
     vi.advanceTimersByTime(60_000);
     await until(() => srv.state.clients.length === 1);
     await tick();
+    vi.advanceTimersByTime(10_000);
     srv.state.clients[0].terminate();
     await tick(100);
     vi.advanceTimersByTime(999);
@@ -128,5 +129,39 @@ describe("createWarmSocket", () => {
     vi.advanceTimersByTime(10 * 60_000);
     await tick(100);
     expect(srv.state.attempts).toBe(11);
+  });
+
+  it("Server schließt sofort nach dem Öffnen: Abstände wachsen 1, 2, 4 s; nach 10 s offen wieder 1 s", async () => {
+    vi.useFakeTimers(FAKE);
+    const srv = await countingServer();
+    srv.state.accept = true;
+    const warm = createWarmSocket({ url: srv.url, apiKey: "k" });
+    cleanup.push(() => warm.stop());
+    warm.start();
+    const dropLatest = async (n: number) => {
+      await until(() => srv.state.clients.length === n);
+      await tick();
+      srv.state.clients[n - 1].terminate();
+      await tick(100);
+    };
+    await dropLatest(1);
+    for (const [i, gap] of [1000, 2000, 4000].entries()) {
+      vi.advanceTimersByTime(gap - 1);
+      await tick();
+      expect(srv.state.attempts).toBe(i + 1);
+      vi.advanceTimersByTime(1);
+      await dropLatest(i + 2);
+    }
+    vi.advanceTimersByTime(8000);
+    await until(() => srv.state.clients.length === 5);
+    await tick();
+    vi.advanceTimersByTime(10_000);
+    srv.state.clients[4].terminate();
+    await tick(100);
+    vi.advanceTimersByTime(999);
+    await tick();
+    expect(srv.state.attempts).toBe(5);
+    vi.advanceTimersByTime(1);
+    await until(() => srv.state.attempts === 6);
   });
 });
