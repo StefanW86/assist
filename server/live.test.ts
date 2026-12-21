@@ -181,7 +181,7 @@ describe("POST /api/session", () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ sdp: "answer", id: "live_123", unreachable: [], limits: { idleS: 20, maxS: 600 } });
     expect(seen!.sdp).toBe("offer");
-    expect(seen!.session.model).toBe("gpt-live-1.1");
+    expect(seen!.session.model).toBe("gpt-live-1.2");
     expect(seen!.session.delegation.responses.model).toBe("gpt-6-luna");
   });
 

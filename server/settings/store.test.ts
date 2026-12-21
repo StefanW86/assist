@@ -61,7 +61,7 @@ describe("Geräte", () => {
 });
 
 describe("Live-Einstellungen", () => {
-  const defaults = { model: "gpt-live-1.1", backendModel: "gpt-6-luna", followUpS: 6, sessionMaxS: 120, browserIdleS: 20, deviceGainPct: 100, deviceGreeting: false, deviceFarewell: false };
+  const defaults = { model: "gpt-live-1.2", backendModel: "gpt-6-luna", followUpS: 6, sessionMaxS: 120, browserIdleS: 20, deviceGainPct: 100, deviceGreeting: false, deviceFarewell: false };
 
   it("Standardwerte, dann gesetzte Werte", () => {
     const { store } = open();

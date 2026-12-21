@@ -15,7 +15,7 @@ export type ServerData = {
   confirm: Confirm;
   enabled: boolean;
 };
-export const LIVE_MODELS = ["gpt-live-1", "gpt-live-1.1"] as const;
+export const LIVE_MODELS = ["gpt-live-1", "gpt-live-1.1", "gpt-live-1.2"] as const;
 export const BACKEND_MODELS = ["gpt-6-luna", "gpt-6-sol"] as const;
 export type BackendModel = (typeof BACKEND_MODELS)[number];
 export type LiveSettings = {
@@ -29,7 +29,7 @@ export type LiveSettings = {
   deviceGreeting: boolean;
   deviceFarewell: boolean;
 };
-export const LIVE_DEFAULTS: LiveSettings = { model: "gpt-live-1.1", backendModel: "gpt-6-luna", followUpS: 6, sessionMaxS: 120, browserIdleS: 20, deviceGainPct: 100, deviceGreeting: false, deviceFarewell: false };
+export const LIVE_DEFAULTS: LiveSettings = { model: "gpt-live-1.2", backendModel: "gpt-6-luna", followUpS: 6, sessionMaxS: 120, browserIdleS: 20, deviceGainPct: 100, deviceGreeting: false, deviceFarewell: false };
 export const isBackendModel = (v: unknown): v is BackendModel => includes(BACKEND_MODELS, v);
 const LIVE_LIMITS = { followUpS: [2, 30], sessionMaxS: [30, 600], browserIdleS: [5, 300], deviceGainPct: [100, 800] } as const;
 export type FieldErrors = Record<string, string>;
