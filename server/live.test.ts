@@ -65,7 +65,7 @@ describe("buildSessionConfig mit Zusatz und Diensten", () => {
   const pantry = { name: "MyPantry", description: "Einkaufslisten, Vorrat, Rezepte" };
 
   it("ohne Zusatz und Server sind die Prompts unveraendert", () => {
-    const s = buildSessionConfig({ backendModel: "gpt-6-sol", backendEffort: "low", model: "gpt-live-1", backendEffort: "low", promptAddition: "  ", servers: [], now: NOW }) as any;
+    const s = buildSessionConfig({ backendModel: "gpt-6-sol", backendEffort: "low", model: "gpt-live-1", promptAddition: "  ", servers: [], now: NOW }) as any;
     expect(s.instructions).toBe(voicePrompt("gpt-live-1"));
     expect(s.delegation.responses.instructions).toBe(`${NOW_LINE}\n\n${BACKEND_PROMPT}`);
   });
@@ -244,7 +244,7 @@ if (!envKey) console.info("OPENAI_API_KEY fehlt in .env: mcp-Tool gegen den echt
 
 describe.skipIf(!envKey)("echter LiveClient mit mcp-Tool", () => {
   it("akzeptiert ein mcp-Tool in delegation.responses.tools", async () => {
-    const session = buildSessionConfig({ backendModel: "gpt-6-sol",
+    const session = buildSessionConfig({ backendModel: "gpt-6-sol", backendEffort: "low",
       model: "gpt-live-1",
       promptAddition: "",
       servers: [{ id: 1, name: "Test", url: "https://example.com/mcp", description: "Test", mode: "direct", confirm: "writes", token: null }],

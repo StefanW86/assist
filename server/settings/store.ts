@@ -36,6 +36,7 @@ const FAVORITE_VIEW = "SELECT id, name, url FROM radio_favorites";
 const LIVE_KEYS: Record<keyof LiveSettings, string> = {
   model: "live_model",
   backendModel: "live_backend_model",
+  backendEffort: "backend_effort",
   followUpS: "follow_up_s",
   sessionMaxS: "session_max_s",
   browserIdleS: "browser_idle_s",

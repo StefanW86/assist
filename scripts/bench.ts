@@ -1,5 +1,5 @@
 // Messlauf gegen die echte GPT-Live-API.
-// node scripts/bench.ts --env .env.preview [--runs 3] [--backend gpt-6-sol] [--szenario aufbau|fragen|alle]
+// node scripts/bench.ts --env .env.preview [--runs 3] [--backend gpt-6-sol] [--effort none|low|medium|high] [--szenario aufbau|fragen|alle]
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -16,12 +16,15 @@ import { openScheduleStore } from "../server/schedule/store.ts";
 import { openSettingsStore } from "../server/settings/store.ts";
 import { createTools } from "../server/tools.ts";
 
-const { values: args } = parseArgs({ options: { env: { type: "string" }, runs: { type: "string", default: "3" }, backend: { type: "string" }, szenario: { type: "string", default: "alle" } } });
+const { values: args } = parseArgs({ options: { env: { type: "string" }, runs: { type: "string", default: "3" }, backend: { type: "string" }, effort: { type: "string" }, szenario: { type: "string", default: "alle" } } });
 if (!args.env) throw new Error("--env fehlt");
 process.loadEnvFile(args.env);
 const config = loadConfig(process.env);
 const runs = Number(args.runs);
 const backend = args.backend ?? config.liveBackendModel;
+const EFFORTS = ["none", "low", "medium", "high"] as const;
+const effort = args.effort ?? "low";
+if (!EFFORTS.includes(effort as never)) throw new Error("--effort: none, low, medium oder high");
 const KEY = "ab".repeat(32);
 const READ_ONLY = new Set(["ha_search", "ha_get_state"]);
 const QUESTIONS = ["Wie spät ist es?", "Ist das Licht in der Küche an?", "Wie wird das Wetter morgen in Berlin?"];
@@ -71,7 +74,7 @@ type Run = { record: ConversationRecord; executed: string[] };
 async function converse(kind: "aufbau" | "frage", question?: Buffer): Promise<Run> {
   const dir = mkdtempSync(join(tmpdir(), "assist-bench-run-"));
   const settings = openSettingsStore(join(dir, "assist.db"), KEY, backend);
-  settings.setLive({ ...settings.getLive(), backendModel: backend, deviceGreeting: kind === "aufbau", deviceFarewell: false });
+  settings.setLive({ ...settings.getLive(), backendModel: backend, backendEffort: effort as (typeof EFFORTS)[number], deviceGreeting: kind === "aufbau", deviceFarewell: false });
   const { device } = settings.createDevice("Messlauf");
   const real = createTools({ ha, config, settings, store: new ConfirmationStore(Date.now), schedule: openScheduleStore(join(dir, "assist.db"), Date.now), radio: createRadio({ ha, settings }) });
   const executed: string[] = [];
