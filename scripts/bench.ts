@@ -155,22 +155,26 @@ function collect(label: string, { record, executed }: Run, run: number, frage?: 
   if (frage === undefined) {
     for (const k of ["openMs", "setupMs", "firstOutputMs", "outRmsDb", "outPeakDb"] as const) put(k, record[k]);
   } else {
-    const r = record.rounds.find((x) => x.user) ?? record.rounds[0];
-    put("firstAudioMs", r?.firstAudioMs);
-    put("answerMs", r?.answerMs);
-    put("backendMs Summe", sum(r?.backendMs));
-    put("backendMs Anzahl", r?.backendMs?.length ?? 0);
-    put("Token ein", r?.backend?.input);
-    put("Token aus", r?.backend?.output);
-    put("ohne Antwort", r?.answerMs == null ? 1 : 0);
-    for (const t of r?.tools ?? []) put(`Werkzeug ${t.name} ms`, t.ms);
+    // Das Live-Modell kann die Frage in mehrere Runden zerlegen: Werte über alle Runden bilden.
+    const rs = record.rounds;
+    const first = (pick: (r: (typeof rs)[number]) => unknown) => rs.map((r) => num(pick(r))).find((v) => v !== null) ?? null;
+    const backendMs = rs.flatMap((r) => r.backendMs ?? []);
+    put("firstAudioMs", first((r) => r.firstAudioMs));
+    put("answerMs", first((r) => r.answerMs));
+    put("backendMs Summe", sum(backendMs));
+    put("backendMs Anzahl", backendMs.length);
+    put("Token ein", sum(rs.flatMap((r) => (r.backend ? [r.backend.input] : []))));
+    put("Token aus", sum(rs.flatMap((r) => (r.backend ? [r.backend.output] : []))));
+    put("ohne Antwort", first((r) => r.answerMs) === null ? 1 : 0);
+    put("Frage zerlegt", rs.filter((r) => r.user).length > 1 ? 1 : 0);
+    for (const t of rs.flatMap((r) => r.tools ?? [])) put(`Werkzeug ${t.name} ms`, t.ms);
   }
   rows.push(row);
   const text = Object.entries(row).map(([k, v]) => `${k.slice(label.length + 1)}=${v}`).join("  ");
+  if (frage !== undefined && row[`${label} Frage zerlegt`] === 1) console.log(`FRAGE ZERLEGT ${label}, Durchgang ${run}: ${record.rounds.length}`);
   if (frage !== undefined && row[`${label} ohne Antwort`] === 1) {
-    const r = record.rounds.find((x) => x.user) ?? record.rounds[0];
     const talk = record.rounds.map((x, n) => `Runde ${n + 1} Nutzer: "${x.user}" / Assistent: "${x.assistant}"`).join("; ");
-    console.log(`OHNE ANTWORT ${label}, Durchgang ${run}: firstAudioMs=${r?.firstAudioMs ?? null} backendMs Anzahl=${r?.backendMs?.length ?? 0} Ende=${record.endReason} ${talk || "keine Runden"}`);
+    console.log(`OHNE ANTWORT ${label}, Durchgang ${run}: firstAudioMs=${row[`${label} firstAudioMs`]} backendMs Anzahl=${row[`${label} backendMs Anzahl`]} Ende=${record.endReason} ${talk || "keine Runden"}`);
   }
   console.log(`${label}: ${text}  Ende=${record.endReason}${executed.length ? `  ausgeführt=${executed.join(",")}` : ""}`);
 }
@@ -200,7 +204,7 @@ const median = (v: number[]) => {
 const keys = [...new Set(rows.flatMap((r) => Object.keys(r)))];
 console.log("\n| Messwert | Median | Minimum | Maximum | Anzahl |\n|---|---|---|---|---|");
 for (const k of keys) {
-  if (k.endsWith(" ohne Antwort")) {
+  if (k.endsWith(" ohne Antwort") || k.endsWith(" Frage zerlegt")) {
     const v = rows.flatMap((r) => (r[k] == null ? [] : [r[k]!]));
     console.log(`| ${k} | Anzahl ${v.reduce((a, b) => a + b, 0)} von ${v.length} | - | - | ${v.length} |`);
     continue;
