@@ -10,6 +10,7 @@ import { UnauthorizedError, ValidationError } from "@/lib/api";
 import { type LiveSettings, SAVE_FAILED, saveLive } from "@/lib/settings";
 
 const MODELS = [
+  { value: "gpt-live-1.2", label: "gpt-live-1.2" },
   { value: "gpt-live-1.1", label: "gpt-live-1.1" },
   { value: "gpt-live-1", label: "gpt-live-1 (abgekündigt)" },
 ] as const;

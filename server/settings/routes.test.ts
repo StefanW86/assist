@@ -236,7 +236,7 @@ describe("Live-Einstellungen und Geräte", () => {
   it("leere DB: Standardwerte, keine Geräte, kein Geräte-Endpunkt", async () => {
     const s = await setup();
     const body = (await (await s.req("GET", "/api/settings")).json()) as any;
-    expect(body.live).toEqual({ model: "gpt-live-1.1", backendModel: "gpt-6-luna", followUpS: 6, sessionMaxS: 120, browserIdleS: 20, deviceGainPct: 100, deviceGreeting: false, deviceFarewell: false });
+    expect(body.live).toEqual({ model: "gpt-live-1.2", backendModel: "gpt-6-luna", followUpS: 6, sessionMaxS: 120, browserIdleS: 20, deviceGainPct: 100, deviceGreeting: false, deviceFarewell: false });
     expect(body.devices).toEqual([]);
     expect(body.deviceEndpoint).toBeNull();
   });
