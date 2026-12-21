@@ -293,6 +293,12 @@ describe("Sprach-Prompt", () => {
     expect(BACKEND_PROMPT).toContain("im selben Schritt");
   });
 
+  // Das Backend bekommt den Begrüßungsauftrag der Sitzung mit; ohne Transkript der Bitte begrüßte es, statt zu arbeiten.
+  it("Backend: begrüßt nie und bittet um Wiederholung, wenn die Bitte des Nutzers im Transkript fehlt", () => {
+    expect(BACKEND_PROMPT).toMatch(/Begrüßungsauftrag[^\n]*Du begrüßt nie/);
+    expect(BACKEND_PROMPT).toMatch(/Fehlt dort seine Bitte, rate nicht und rufe kein Werkzeug auf[^\n]*wiederholen/);
+  });
+
   it("Backend: Lautstärke nur mit device_volume, radio_volume gibt es nicht", () => {
     expect(BACKEND_PROMPT).toMatch(/Lautstärke nur mit device_volume, nie mit ha_call_service/);
     expect(BACKEND_PROMPT).toMatch(/„lauter“[^\n]*change[^\n]*1/);
