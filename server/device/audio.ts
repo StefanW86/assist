@@ -48,3 +48,11 @@ export function amplify(pcm: Buffer, gain: number): Buffer {
   }
   return out;
 }
+
+/** Grundverstärkung, die die Stimme von GPT Live (rund −23,6 dBFS) auf den Pegel der Musik hebt. */
+const VOICE_BASE_GAIN = 3;
+
+/** Stimme am Gerät: Grundverstärkung mal Regler (`gainPct`, 100 = Normalwert). */
+export function amplifyVoice(pcm: Buffer, gainPct: number): Buffer {
+  return amplify(pcm, (VOICE_BASE_GAIN * gainPct) / 100);
+}

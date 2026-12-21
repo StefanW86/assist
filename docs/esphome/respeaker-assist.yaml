@@ -1501,6 +1501,7 @@ micro_wake_word:
                                   lambda: 'return id(va_phase) == ${voice_assist_replying_phase_id};'
                                 then:
                                   - script.execute: interrupt_reply
+                            - va_pipecat.start: va
                             - if:
                                 condition:
                                   switch.is_on: wake_sound
@@ -1509,15 +1510,6 @@ micro_wake_word:
                                       id: play_sound
                                       priority: true
                                       sound_file: "wake_word_triggered_sound"
-                                  - wait_until:
-                                      condition:
-                                        not:
-                                          media_player.is_announcing:
-                                            id: external_media_player
-                                      timeout: 2s
-                                  # Let the chime decay so the AEC does not feed it to the server
-                                  - delay: 400ms
-                            - va_pipecat.start: va
                             - if:
                                 condition:
                                   switch.is_on: beam_lock_enabled

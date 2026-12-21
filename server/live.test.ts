@@ -3,8 +3,8 @@ import { parseEnv } from "node:util";
 import { describe, expect, it } from "vitest";
 import { createApp } from "./app.ts";
 import type { Config } from "./config.ts";
-import { buildSessionConfig, createLiveClient, type LiveClient } from "./live.ts";
-import { BACKEND_PROMPT, VOICE_PROMPT } from "./prompt.ts";
+import { buildSessionConfig, createLiveClient, type LiveClient, sessionFromSettings } from "./live.ts";
+import { BACKEND_PROMPT, voicePrompt } from "./prompt.ts";
 import { openSettingsStore, type SettingsStore } from "./settings/store.ts";
 
 const config: Config = {
@@ -18,14 +18,14 @@ const config: Config = {
   liveBackendModel: "backend-model-x",
   port: 8080,
   settingsKey: "ab".repeat(32),
-  dataDir: "./data", liveWsUrl: "wss://live.test/sessions",
+  dataDir: "./data", liveWsUrl: "wss://live.test/sessions", liveWarm: false,
 };
 
 const NOW = Date.parse("2026-12-13T17:20:00Z");
 const NOW_LINE = "Jetzt ist Sonntag, der 13.12.2026, 18:20 Uhr (Europe/Berlin).";
 
 describe("buildSessionConfig", () => {
-  const s = buildSessionConfig({ backendModel: "gpt-6-sol", model: "gpt-live-1.1", promptAddition: "", servers: [] }) as any;
+  const s = buildSessionConfig({ backendModel: "gpt-6-sol", backendEffort: "none", model: "gpt-live-1.1", promptAddition: "", servers: [] }) as any;
 
   it("nutzt das übergebene Modell mit Responses-Delegation und dem übergebenen Backend-Modell", () => {
     expect(s.model).toBe("gpt-live-1.1");
@@ -45,7 +45,7 @@ describe("buildSessionConfig", () => {
   });
 
   it("nennt Datum, Wochentag und Uhrzeit in Berlin vom Sitzungsbeginn", () => {
-    const t = buildSessionConfig({ backendModel: "m", model: "x", promptAddition: "", servers: [], now: NOW }) as any;
+    const t = buildSessionConfig({ backendModel: "m", backendEffort: "low", model: "x", promptAddition: "", servers: [], now: NOW }) as any;
     expect(t.delegation.responses.instructions).toContain(NOW_LINE);
   });
 
@@ -65,19 +65,19 @@ describe("buildSessionConfig mit Zusatz und Diensten", () => {
   const pantry = { name: "MyPantry", description: "Einkaufslisten, Vorrat, Rezepte" };
 
   it("ohne Zusatz und Server sind die Prompts unveraendert", () => {
-    const s = buildSessionConfig({ backendModel: "gpt-6-sol", model: "gpt-live-1", promptAddition: "  ", servers: [], now: NOW }) as any;
-    expect(s.instructions).toBe(VOICE_PROMPT);
+    const s = buildSessionConfig({ backendModel: "gpt-6-sol", backendEffort: "low", model: "gpt-live-1", promptAddition: "  ", servers: [], now: NOW }) as any;
+    expect(s.instructions).toBe(voicePrompt("gpt-live-1"));
     expect(s.delegation.responses.instructions).toBe(`${NOW_LINE}\n\n${BACKEND_PROMPT}`);
   });
 
   it("haengt den getrimmten Zusatz ans Ende beider Prompts", () => {
-    const s = buildSessionConfig({ backendModel: "gpt-6-sol", model: "gpt-live-1", promptAddition: " Ich heiße Stefan.\n", servers: [], now: NOW }) as any;
-    expect(s.instructions).toBe(`${VOICE_PROMPT}\n\n# Hinweise des Nutzers\nIch heiße Stefan.`);
+    const s = buildSessionConfig({ backendModel: "gpt-6-sol", backendEffort: "low", model: "gpt-live-1", promptAddition: " Ich heiße Stefan.\n", servers: [], now: NOW }) as any;
+    expect(s.instructions).toBe(`${voicePrompt("gpt-live-1")}\n\n# Hinweise des Nutzers\nIch heiße Stefan.`);
     expect(s.delegation.responses.instructions).toBe(`${NOW_LINE}\n\n${BACKEND_PROMPT}\n\n# Hinweise des Nutzers\nIch heiße Stefan.`);
   });
 
   it("listet Dienste vor den Hinweisen des Nutzers", () => {
-    const s = buildSessionConfig({ backendModel: "gpt-6-sol", model: "gpt-live-1", promptAddition: "Hallo", servers: [pantry] }) as any;
+    const s = buildSessionConfig({ backendModel: "gpt-6-sol", backendEffort: "low", model: "gpt-live-1", promptAddition: "Hallo", servers: [pantry] }) as any;
     for (const text of [s.instructions, s.delegation.responses.instructions]) {
       expect(text).toContain("# Weitere Dienste\n- MyPantry: Einkaufslisten, Vorrat, Rezepte");
       expect(text.indexOf("# Weitere Dienste")).toBeLessThan(text.indexOf("# Hinweise des Nutzers"));
@@ -87,7 +87,7 @@ describe("buildSessionConfig mit Zusatz und Diensten", () => {
   });
 
   it("hält das Backend davon ab, Inhalte der Dienste in Home Assistant zu suchen", () => {
-    const s = buildSessionConfig({ backendModel: "gpt-6-sol", model: "gpt-live-1", promptAddition: "", servers: [pantry] }) as any;
+    const s = buildSessionConfig({ backendModel: "gpt-6-sol", backendEffort: "low", model: "gpt-live-1", promptAddition: "", servers: [pantry] }) as any;
     expect(s.delegation.responses.instructions).toContain("Nur für Geräte und Zustände im Haus");
     expect(s.delegation.responses.instructions).toContain("nutze direkt dessen Werkzeuge und suche nicht mit ha_search");
   });
@@ -95,8 +95,8 @@ describe("buildSessionConfig mit Zusatz und Diensten", () => {
 
 describe("buildSessionConfig mit Sprach-Zusatz", () => {
   it("hängt den Zusatz nur an den Sprach-Prompt, vor Diensten und Hinweisen", () => {
-    const s = buildSessionConfig({ backendModel: "gpt-6-sol", model: "gpt-live-1", promptAddition: "Hallo", servers: [], voiceHint: "Kurz antworten." }) as any;
-    expect(s.instructions).toBe(`${VOICE_PROMPT}\n\nKurz antworten.\n\n# Hinweise des Nutzers\nHallo`);
+    const s = buildSessionConfig({ backendModel: "gpt-6-sol", backendEffort: "low", model: "gpt-live-1", promptAddition: "Hallo", servers: [], voiceHint: "Kurz antworten." }) as any;
+    expect(s.instructions).toBe(`${voicePrompt("gpt-live-1")}\n\nKurz antworten.\n\n# Hinweise des Nutzers\nHallo`);
     expect(s.delegation.responses.instructions).not.toContain("Kurz antworten.");
   });
 });
@@ -104,7 +104,7 @@ describe("buildSessionConfig mit Sprach-Zusatz", () => {
 describe("buildSessionConfig mit Direkt-Servern", () => {
   const direct = { id: 5, name: "Pantry", url: "https://pantry.example/mcp", description: "Vorrat", mode: "direct", confirm: "writes", token: "t" } as const;
   const mcpTools = (servers: object[]) =>
-    (buildSessionConfig({ backendModel: "gpt-6-sol", model: "gpt-live-1", promptAddition: "", servers: servers as any }) as any).delegation.responses.tools.filter((t: any) => t.type === "mcp");
+    (buildSessionConfig({ backendModel: "gpt-6-sol", backendEffort: "low", model: "gpt-live-1", promptAddition: "", servers: servers as any }) as any).delegation.responses.tools.filter((t: any) => t.type === "mcp");
 
   it("bildet einen Direkt-Server mit Token und writes ab", () => {
     expect(mcpTools([direct])).toEqual([
@@ -244,7 +244,7 @@ if (!envKey) console.info("OPENAI_API_KEY fehlt in .env: mcp-Tool gegen den echt
 
 describe.skipIf(!envKey)("echter LiveClient mit mcp-Tool", () => {
   it("akzeptiert ein mcp-Tool in delegation.responses.tools", async () => {
-    const session = buildSessionConfig({ backendModel: "gpt-6-sol",
+    const session = buildSessionConfig({ backendModel: "gpt-6-sol", backendEffort: "low",
       model: "gpt-live-1",
       promptAddition: "",
       servers: [{ id: 1, name: "Test", url: "https://example.com/mcp", description: "Test", mode: "direct", confirm: "writes", token: null }],
@@ -256,16 +256,66 @@ describe.skipIf(!envKey)("echter LiveClient mit mcp-Tool", () => {
   });
 });
 
-describe("VOICE_PROMPT: Radio", () => {
+describe("Sprach-Prompt", () => {
   it("delegiert Starten, Stoppen und Lautstärke und nennt das Radio als Backend-Fähigkeit", () => {
-    expect(VOICE_PROMPT).toMatch(/Radio[^\n]*starten, stoppen[^\n]*lauter oder leiser/);
-    expect(VOICE_PROMPT).toMatch(/Das Backend kann[^\n]*Radio/);
-    expect(VOICE_PROMPT).toMatch(/Sage nie, dass du etwas startest, stoppst oder schaltest, ohne <\|SpawnThinking\|>/);
+    for (const model of ["gpt-live-1", "gpt-live-1.1", "gpt-live-1.2"] as const) {
+      const p = voicePrompt(model);
+      expect(p).toMatch(/Radio[^\n]*starten, stoppen[^\n]*lauter oder leiser/);
+      expect(p).toMatch(/Das Backend kann[^\n]*Radio/);
+    }
+  });
+
+  it("gpt-live-1: SpawnThinking-Fassung", () => {
+    const p = voicePrompt("gpt-live-1");
+    expect(p).toContain("Generate <|SpawnThinking|> when:");
+    expect(p).toContain("Do not generate <|SpawnThinking|> when:");
+    expect(p).not.toContain("Delegate to the backend when:");
+    expect(p).toMatch(/Sage nie, dass du etwas startest, stoppst oder schaltest, ohne <\|SpawnThinking\|>/);
+  });
+
+  it("gpt-live-1.1 und 1.2: Delegate-Fassung ohne SpawnThinking", () => {
+    for (const model of ["gpt-live-1.1", "gpt-live-1.2"] as const) {
+      const p = voicePrompt(model);
+      expect(p).toContain("Delegate to the backend when:");
+      expect(p).toContain("Do not delegate when:");
+      expect(p).not.toContain("SpawnThinking");
+      expect(p).toContain("Sage nie, dass du etwas startest, stoppst oder schaltest, ohne an das Backend zu delegieren: du selbst kannst nichts ausführen.");
+    }
+  });
+
+  it("verlangt vor dem Delegieren eine kurze Ansage", () => {
+    for (const model of ["gpt-live-1", "gpt-live-1.1", "gpt-live-1.2"] as const) {
+      expect(voicePrompt(model)).toContain("Wenn du delegierst, sage zuerst einen kurzen Satz, dass du nachschaust oder es erledigst, zum Beispiel „Ich schaue kurz nach.“ Dieser Satz ist kein Ergebnis.");
+    }
+  });
+
+  it("Backend: unabhängige Werkzeuge im selben Schritt", () => {
+    expect(BACKEND_PROMPT).toContain("im selben Schritt");
   });
 
   it("Backend: Lautstärke nur mit device_volume, radio_volume gibt es nicht", () => {
     expect(BACKEND_PROMPT).toMatch(/Lautstärke nur mit device_volume, nie mit ha_call_service/);
     expect(BACKEND_PROMPT).toMatch(/„lauter“[^\n]*change[^\n]*1/);
     expect(BACKEND_PROMPT).not.toContain("radio_volume");
+  });
+});
+
+describe("Reasoning und parallele Aufrufe", () => {
+  it("sendet Stufe und parallel_tool_calls, Modell, Werkzeuge und tool_choice bleiben", () => {
+    const s = buildSessionConfig({ backendModel: "gpt-6-sol", backendEffort: "none", model: "gpt-live-1.2", promptAddition: "", servers: [] }) as any;
+    expect(s.delegation.responses.reasoning).toEqual({ effort: "none" });
+    expect(s.delegation.responses.parallel_tool_calls).toBe(true);
+    expect(s.delegation.responses.model).toBe("gpt-6-sol");
+    expect(s.delegation.responses.tool_choice).toBe("auto");
+    expect(s.delegation.responses.tools).toContainEqual({ type: "web_search" });
+  });
+
+  it("Browser-Sitzung: gespeicherte Stufe und Sprach-Prompt des gespeicherten Modells", async () => {
+    const store = openSettingsStore(":memory:", config.settingsKey);
+    store.setLive({ ...store.getLive(), model: "gpt-live-1.1", backendEffort: "high" });
+    const s = sessionFromSettings(store, { servers: [], tools: [] }) as any;
+    expect(s.delegation.responses.reasoning).toEqual({ effort: "high" });
+    expect(s.instructions).toBe(voicePrompt("gpt-live-1.1"));
+    store.close();
   });
 });

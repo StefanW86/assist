@@ -10,6 +10,7 @@ import { startMcpFixture } from "../../e2e/fixtures/mcp-server.ts";
 import type { Config } from "../config.ts";
 import { ConfirmationStore } from "../ha/guard.ts";
 import { openLiveSession } from "../live-ws.ts";
+import { createWarmSocket } from "../live-warm.ts";
 import { createRadio } from "../radio/radio.ts";
 import { openScheduleStore } from "../schedule/store.ts";
 import { openSettingsStore } from "../settings/store.ts";
@@ -32,7 +33,7 @@ const delay = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 type Msg = { at: number; text?: Record<string, unknown>; audio?: Buffer };
 
-async function setup(opts: { sessionMaxS?: number; live?: Partial<LiveSettings>; farewellLimits?: { startMs: number; maxMs: number }; openLive?: typeof openLiveSession; now?: () => number; haDelayMs?: number } = {}) {
+async function setup(opts: { sessionMaxS?: number; live?: Partial<LiveSettings>; farewellLimits?: { startMs: number; maxMs: number }; openLive?: typeof openLiveSession; now?: () => number; haDelayMs?: number; warm?: boolean } = {}) {
   const fake: FakeLive = await startFakeLive();
   cleanup.push(() => fake.close());
   const dir = mkdtempSync(join(tmpdir(), "assist-conversation-"));
@@ -58,8 +59,10 @@ async function setup(opts: { sessionMaxS?: number; live?: Partial<LiveSettings>;
   const real = createTools({ ha, config, settings, store: new ConfirmationStore(() => Date.now() + clock.offset), schedule, radio: createRadio({ ha, settings }) });
   const loads: Promise<unknown>[] = [];
   const tools = { ...real, loadSession: () => (loads.push(real.loadSession()), loads.at(-1) as ReturnType<typeof real.loadSession>) };
-  const conversations = createConversations({ settings, config, tools, openLive: opts.openLive, now: opts.now, farewellLimits: opts.farewellLimits, onEnd: (r) => records.push(r) });
+  const warmSocket = opts.warm ? createWarmSocket({ url: fake.url, apiKey: FAKE_LIVE_KEY }) : undefined;
+  const conversations = createConversations({ settings, config, tools, openLive: opts.openLive, now: opts.now, farewellLimits: opts.farewellLimits, warmSocket, onEnd: (r) => records.push(r) });
   cleanup.push(() => conversations.closeAll("shutdown"));
+  if (warmSocket) cleanup.push(() => warmSocket.stop());
   const server = await startDeviceServer({ port: 0, settings, onConnect: conversations.attach });
   cleanup.push(() => server.close());
 
@@ -86,6 +89,12 @@ type Device = Awaited<ReturnType<Awaited<ReturnType<typeof setup>>["device"]>>;
 const isFollowUp = (t?: Record<string, unknown>) => t?.phase === "listening" && t.follow_up === true;
 const sentAudio = (s: FakeSession) => s.sent.filter((e) => e.type === "session.output_audio.delta").map((e) => Buffer.from(String(e.delta), "base64"));
 const isLoud = (buf: Buffer) => buf.some((b) => b !== 0);
+const peak = (bufs: Buffer[]) => {
+  const all = Buffer.concat(bufs);
+  let max = 0;
+  for (let i = 0; i + 1 < all.length; i += 2) max = Math.max(max, Math.abs(all.readInt16LE(i)));
+  return max;
+};
 const loudMic = () => Buffer.from(new Int16Array(320).fill(5000).buffer);
 
 async function wakeStarted(env: Awaited<ReturnType<typeof setup>>, dev: Device) {
@@ -117,16 +126,17 @@ describe("createConversations", () => {
   });
 
   it("wake → sofort listening; session.start mit Modell, gespeichertem Backend-Modell und 24 kHz; Ton vor session.started kommt vollständig und in Reihenfolge an", async () => {
-    const env = await setup();
+    const env = await setup({ live: { backendEffort: "medium" } });
     env.fake.options.startDelayMs = 300;
     const dev = await env.device();
     dev.send("wake");
     for (const level of [100, 200, 300]) dev.ws.send(Buffer.from(new Int16Array(320).fill(level).buffer));
     await vi.waitFor(() => expect(dev.lastPhase()).toEqual({ type: "phase", phase: "listening", turn_id: 1 }));
     await vi.waitFor(() => expect(env.fake.sessions[0]?.received[0]?.type).toBe("session.start"));
-    const session = env.fake.sessions[0].received[0].session as { model: string; audio: unknown; delegation: { responses: { model: string } } };
+    const session = env.fake.sessions[0].received[0].session as { model: string; audio: unknown; delegation: { responses: { model: string; reasoning: unknown } } };
     expect(session.model).toBe("gpt-live-1");
     expect(session.delegation.responses.model).toBe("gpt-6-sol");
+    expect(session.delegation.responses.reasoning).toEqual({ effort: "medium" });
     expect(session.audio).toEqual({ format: { type: "audio/pcm", rate: 24000 } });
     expect(env.fake.sessions[0].audio).toHaveLength(0);
     await vi.waitFor(() => expect(Buffer.concat(env.fake.sessions[0].audio).length).toBe(3 * 640 * 1.5));
@@ -136,7 +146,7 @@ describe("createConversations", () => {
     expect(values.at(-1)).toBe(300);
   });
 
-  it("Antwort: speaking mit unveränderten lauten Paketen, nach ≥ 600 ms Stille listening mit follow_up; Stille davor und danach kommt nicht an", async () => {
+  it("Antwort: speaking mit um Faktor 3 verstärkten lauten Paketen (Spitze 23 850), nach ≥ 600 ms Stille listening mit follow_up; Stille davor und danach kommt nicht an", async () => {
     const env = await setup();
     const dev = await env.device();
     const s = await wakeStarted(env, dev);
@@ -151,8 +161,8 @@ describe("createConversations", () => {
     expect(audioIdx.every((i) => i > speakingIdx && i < endIdx)).toBe(true);
     const loud = dev.msgs.filter((m) => m.audio && isLoud(m.audio));
     expect(loud.length).toBeGreaterThanOrEqual(4);
-    const sent = sentAudio(s);
-    for (const m of loud) expect(sent.some((b) => b.equals(m.audio!))).toBe(true);
+    expect(Math.abs(peak(loud.map((m) => m.audio!)) - 23850)).toBeLessThanOrEqual(30);
+    expect(peak(sentAudio(s))).toBeLessThanOrEqual(8000);
     expect(dev.msgs[endIdx].at - loud.at(-1)!.at).toBeGreaterThanOrEqual(600);
     expect(dev.msgs[endIdx].text).toEqual({ type: "phase", phase: "listening", turn_id: 1, follow_up: true });
   });
@@ -596,7 +606,7 @@ describe("Werkzeuge auf dem Geräte-Weg", () => {
     dev.send("stop");
     await vi.waitFor(() => expect(env.records).toHaveLength(1));
     expect(env.records[0].rounds).toEqual([
-      { user: "Ist die Haustür zu?", assistant: "Ja, sie ist abgeschlossen.", firstAudioMs: null, tools: [{ name: "ha_get_state", ms: expect.any(Number) }] },
+      { user: "Ist die Haustür zu?", assistant: "Ja, sie ist abgeschlossen.", firstAudioMs: null, tools: [{ name: "ha_get_state", ms: expect.any(Number), at: expect.any(Number) }] },
       { user: "Danke", assistant: "Gern.", firstAudioMs: null, tools: [] },
     ]);
   });
@@ -662,21 +672,14 @@ describe("Werkzeuge auf dem Geräte-Weg", () => {
 });
 
 describe("Verstärkung am Gerät", () => {
-  const peak = (bufs: Buffer[]) => {
-    const all = Buffer.concat(bufs);
-    let max = 0;
-    for (let i = 0; i + 1 < all.length; i += 2) max = Math.max(max, Math.abs(all.readInt16LE(i)));
-    return max;
-  };
-
-  it("200 %: das Gerät bekommt die Antwort doppelt so laut wie von Live gesendet (Fake-Sinus 8000 → 16000)", async () => {
+  it("200 %: Faktor 6 mit Begrenzung, lauter als bei 100 %, nie über Vollaussteuerung", async () => {
     const env = await setup({ live: { deviceGainPct: 200 } });
     const dev = await env.device();
     const s = await wakeStarted(env, dev);
     await answer(dev, s);
     const got = peak(dev.msgs.filter((m) => m.audio).map((m) => m.audio!));
-    expect(got).toBeGreaterThan(15500);
-    expect(got).toBeLessThanOrEqual(16000);
+    expect(got).toBeGreaterThan(23850 + 30);
+    expect(got).toBeLessThanOrEqual(32767);
   });
 });
 
@@ -942,9 +945,10 @@ describe("loadSession-Läufe", () => {
       loadSession: () => new Promise<{ servers: never[]; tools: object[] }>((res) => runs.push(res)),
     } as never;
     const sessions: any[] = [];
-    const openLive = ((o: { session: object }) => (sessions.push(o.session), { started: Promise.resolve(), appendAudio() {}, send: () => true, close: async () => {}, terminate() {} })) as unknown as typeof openLiveSession;
+    const openLive = ((o: { session: object; onEnd(e: object): void }) => (sessions.push(o.session), { started: Promise.resolve(), appendAudio() {}, send: () => true, close: async () => o.onEnd({ requested: true, reason: "test", billedSeconds: null }), terminate() {} })) as unknown as typeof openLiveSession;
     const config = { openaiApiKey: "k", liveWsUrl: "ws://x", liveBackendModel: "m", haConfirmEntities: [], haEntityAllowlist: null } as unknown as Config;
     const conversations = createConversations({ settings, config, tools, openLive, onEnd() {} });
+    cleanup.push(() => conversations.closeAll("shutdown"));
     const handlers: Record<string, (m?: unknown) => void> = {};
     const link = { device: { id: 1, name: "A" }, send() {}, sendAudio() {}, close() {}, on: (e: string, cb: (m?: unknown) => void) => void (handlers[e] = cb) } as never;
     conversations.attach(link);
@@ -958,5 +962,359 @@ describe("loadSession-Läufe", () => {
     const names = (sessions[0].delegation.responses.tools as { name?: string }[]).map((t) => t.name);
     expect(names).toContain("neu");
     expect(names).not.toContain("alt");
+  });
+});
+
+describe("Zeitachse und Pegel im Gesprächssatz (feste Uhr)", () => {
+  const response = async (s: FakeSession, type: string) => {
+    s.emit({ type: "response.event", event: { type } });
+    await delay(50); // die Uhr bleibt stehen, bis der Server das Ereignis verarbeitet hat
+  };
+
+  async function clocked(opts: { startDelayMs?: number } = {}) {
+    const clock = { t: 0 };
+    const hooked: typeof openLiveSession = (o) =>
+      openLiveSession({
+        ...o,
+        onOpen: () => ((clock.t = 300), o.onOpen?.()),
+        onEvent: (e) => ((e as LiveEvent).type === "session.started" && (clock.t = 700), o.onEvent(e)),
+      });
+    const env = await setup({ now: () => clock.t, openLive: hooked });
+    env.fake.options.startDelayMs = opts.startDelayMs ?? 0;
+    const dev = await env.device();
+    return { env, dev, clock };
+  }
+
+  it("Socket bei 300, session.started bei 700, Mikrofon vor dem Start bei 100, erste laute Ausgabe bei 1500", async () => {
+    const { env, dev, clock } = await clocked({ startDelayMs: 400 });
+    dev.send("wake");
+    await vi.waitFor(() => expect(clock.t).toBe(300));
+    clock.t = 100;
+    dev.ws.send(loudMic());
+    await delay(50);
+    await vi.waitFor(() => expect(clock.t).toBe(700));
+    clock.t = 1500;
+    env.fake.sessions[0].speak(300);
+    await vi.waitFor(() => expect(dev.lastPhase()?.phase).toBe("speaking"), { timeout: 2000 });
+    dev.send("stop");
+    await vi.waitFor(() => expect(env.records).toHaveLength(1));
+    expect(env.records[0]).toMatchObject({ openMs: 300, setupMs: 700, firstInputMs: 700, firstOutputMs: 1500 });
+  });
+
+  it("Aufbau scheitert: nur der eingetretene Zeitpunkt, Endgrund error", async () => {
+    const { env, dev } = await clocked();
+    env.fake.options.failStart = "server_error";
+    dev.send("wake");
+    await vi.waitFor(() => expect(env.records).toHaveLength(1));
+    expect(env.records[0]).toMatchObject({ openMs: 300, setupMs: null, firstInputMs: null, firstOutputMs: null, outRmsDb: null, outPeakDb: null, endReason: "error" });
+  });
+
+  it("Frage, Delegation mit zwei Modell-Anfragen und einem Werkzeug: firstAudioMs, answerMs, backendMs, Werkzeug-at", async () => {
+    const { env, dev, clock } = await clocked();
+    const s = await wakeStarted(env, dev);
+    clock.t = 0;
+    dev.ws.send(loudMic());
+    await delay(50);
+    clock.t = 800;
+    s.speak(300);
+    await vi.waitFor(() => expect(dev.lastPhase()?.phase).toBe("speaking"), { timeout: 2000 });
+    await delay(450); // die Ansage ist vorbei
+    say(s, "Ist die Tür zu");
+    s.emit({ type: "session.delegation.created" });
+    clock.t = 1000;
+    await response(s, "response.created");
+    clock.t = 1500;
+    s.emit({ type: "response.event", event: { type: "response.output_item.done", item: { type: "function_call", name: "ha_get_state", call_id: "c1", arguments: JSON.stringify({ entity_id: "lock.haustuer" }) } } });
+    await vi.waitFor(() => expect(s.received.some((e) => e.type === "response.create")).toBe(true), { timeout: 3000 });
+    clock.t = 1600;
+    await response(s, "response.completed");
+    clock.t = 2600;
+    await response(s, "response.created");
+    clock.t = 3000;
+    await response(s, "response.completed");
+    await delay(100);
+    clock.t = 3200;
+    s.speak(300);
+    await vi.waitFor(() => expect(env.records[0] ?? sentAudio(s).length).toBeTruthy());
+    await delay(300);
+    dev.send("stop");
+    await vi.waitFor(() => expect(env.records).toHaveLength(1));
+    const r = env.records[0].rounds[0];
+    expect(r).toMatchObject({ firstAudioMs: 800, answerMs: 3200, backendMs: [600, 400] });
+    expect(r.tools).toEqual([{ name: "ha_get_state", ms: 0, at: 1500 }]);
+  });
+
+  it("ohne Delegation: answerMs null, backendMs leer; neue Äußerung vor der Antwort: alte Runde behält null", async () => {
+    const { env, dev, clock } = await clocked();
+    const s = await wakeStarted(env, dev);
+    dev.ws.send(loudMic());
+    await delay(50);
+    say(s, "Hallo");
+    s.emit({ type: "session.output_transcript.delta", delta: "Hi" });
+    await delay(50);
+    s.emit({ type: "session.delegation.created" });
+    say(s, "Eins");
+    s.emit({ type: "session.output_transcript.delta", delta: "Moment" });
+    await delay(50);
+    clock.t = 1000;
+    await response(s, "response.created");
+    await response(s, "response.completed");
+    await delay(50);
+    // Delegation fertig, vor der Antwort kommt eine neue Äußerung
+    dev.ws.send(loudMic());
+    await delay(50);
+    say(s, "Zwei");
+    s.emit({ type: "session.output_transcript.delta", delta: "Antwort" });
+    await delay(50);
+    clock.t = 2000;
+    s.speak(300);
+    await vi.waitFor(() => expect(dev.lastPhase()?.phase).toBe("speaking"), { timeout: 2000 });
+    dev.send("stop");
+    await vi.waitFor(() => expect(env.records).toHaveLength(1));
+    const rounds = env.records[0].rounds;
+    expect(rounds[0]).toMatchObject({ user: "Hallo" });
+    expect(rounds[0].backendMs ?? []).toEqual([]);
+    expect(rounds.map((r) => r.answerMs ?? null)).toEqual(rounds.map(() => null));
+  });
+
+  it("Delegation kurz inaktiv und wieder aktiv: laute Ausgabe dazwischen zählt nicht als Antwort", async () => {
+    const { env, dev, clock } = await clocked();
+    const s = await wakeStarted(env, dev);
+    clock.t = 0;
+    dev.ws.send(loudMic());
+    await delay(50);
+    say(s, "Ist die Tür zu");
+    s.emit({ type: "session.delegation.created" });
+    clock.t = 1000;
+    await response(s, "response.created");
+    clock.t = 2000;
+    await response(s, "response.completed"); // Delegation kurz inaktiv
+    s.emit({ type: "session.delegation.created" }); // nächster Backend-Schritt
+    clock.t = 2100;
+    await response(s, "response.created");
+    clock.t = 3000;
+    s.speak(300);
+    await vi.waitFor(() => expect(dev.lastPhase()?.phase).toBe("speaking"), { timeout: 2000 });
+    dev.send("stop");
+    await vi.waitFor(() => expect(env.records).toHaveLength(1));
+    expect(env.records[0].rounds[0].answerMs ?? null).toBeNull();
+  });
+
+  it("Fake-Live spricht (Sinus 8000): outPeakDb -12,2, outRmsDb -15,3; ohne laute Ausgabe null", async () => {
+    const env = await setup();
+    const dev = await env.device();
+    const s = await wakeStarted(env, dev);
+    s.speak(500);
+    await vi.waitFor(() => expect(isFollowUp(dev.lastPhase())).toBe(true), { timeout: 3000 });
+    dev.send("stop");
+    await vi.waitFor(() => expect(env.records).toHaveLength(1));
+    expect(env.records[0].outPeakDb).toBeCloseTo(-12.2, 0);
+    expect(Math.abs(env.records[0].outPeakDb! + 12.2)).toBeLessThanOrEqual(0.2);
+    expect(Math.abs(env.records[0].outRmsDb! + 15.3)).toBeLessThanOrEqual(0.2);
+
+    const quiet = await env.device("Bad");
+    await wakeStarted(env, quiet);
+    quiet.send("stop");
+    await vi.waitFor(() => expect(env.records).toHaveLength(2));
+    expect(env.records[1]).toMatchObject({ outPeakDb: null, outRmsDb: null });
+  });
+});
+
+describe("Bereitschafts-Socket", () => {
+  const realTimeout = setTimeout;
+  const realDelay = (ms: number) => new Promise((r) => realTimeout(r, ms));
+  const gotStart = (s: FakeSession) => s.received.some((e) => e.type === "session.start");
+  const idle = (env: { fake: FakeLive }) => env.fake.sessions.filter((s) => s.socketOpen && !gotStart(s));
+  const openSessions = (env: { fake: FakeLive }) => env.fake.sessions.filter((s) => s.socketOpen && gotStart(s));
+  const level = (l: number) => Buffer.from(new Int16Array(320).fill(l).buffer);
+
+  /** Gerät verbunden und Bereitschafts-Socket auf beiden Seiten offen. */
+  async function ready(env: Awaited<ReturnType<typeof setup>>) {
+    const dev = await env.device();
+    await vi.waitFor(() => expect(idle(env)).toHaveLength(1));
+    await delay(100);
+    return dev;
+  }
+
+  it("Gerät verbindet → genau eine Verbindung ohne session.start; 30 min ohne Wecken, auch mit Ton: nie session.start, nie mehr als eine", async () => {
+    const env = await setup({ warm: true });
+    const dev = await ready(env);
+    expect(env.fake.sessions).toHaveLength(1);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
+    for (let min = 0; min < 30; min++) {
+      dev.ws.send(loudMic());
+      vi.advanceTimersByTime(60_000);
+      await realDelay(40);
+      expect(idle(env).length).toBeLessThanOrEqual(1);
+    }
+    vi.useRealTimers();
+    await vi.waitFor(() => expect(idle(env)).toHaveLength(1));
+    expect(env.fake.sessions.some(gotStart)).toBe(false);
+    expect(env.conversations.openCount()).toBe(0);
+  });
+
+  it("ohne Bereitschafts-Socket (LIVE_WARM=0): Gerät verbindet, ohne Wecken keine Verbindung zu Live", async () => {
+    const env = await setup();
+    const dev = await env.device();
+    dev.ws.send(loudMic());
+    await realDelay(300);
+    expect(env.fake.sessions).toHaveLength(0);
+    expect(env.conversations.openCount()).toBe(0);
+  });
+
+  it("wake → session.start auf der bestehenden Verbindung; warm, openMs 0; danach eine zweite Verbindung ohne session.start", async () => {
+    const env = await setup({ warm: true });
+    const dev = await ready(env);
+    dev.send("wake");
+    await vi.waitFor(() => expect(env.fake.sessions[0].sent.some((e) => e.type === "session.started")).toBe(true));
+    await vi.waitFor(() => expect(env.fake.sessions[1]?.socketOpen).toBe(true));
+    expect(gotStart(env.fake.sessions[1])).toBe(false);
+    dev.send("stop");
+    await vi.waitFor(() => expect(env.records).toHaveLength(1));
+    expect(env.records[0]).toMatchObject({ warm: true, openMs: 0, endReason: "stop" });
+  });
+
+  it("wake, während der Bereitschafts-Socket noch aufbaut → eigene Verbindung, warm false", async () => {
+    const env = await setup({ warm: true });
+    env.fake.acceptDelayMs = 300;
+    const dev = await env.device();
+    dev.send("wake");
+    env.fake.acceptDelayMs = 0;
+    await vi.waitFor(() => expect(env.fake.sessions.find(gotStart)?.sent.some((e) => e.type === "session.started")).toBe(true), { timeout: 2000 });
+    expect(dev.lastPhase()).toEqual({ type: "phase", phase: "listening", turn_id: 1 });
+    const s = env.fake.sessions.find(gotStart)!;
+    await answer(dev, s);
+    dev.send("stop");
+    await vi.waitFor(() => expect(env.records).toHaveLength(1));
+    expect(env.records[0].warm).toBe(false);
+    expect(env.records[0].openMs).toBeGreaterThan(0);
+    expect(env.fake.sessions.filter(gotStart)).toHaveLength(1);
+  });
+
+  it("wake ohne Sprache → nach Fenster + 1,5 s session.close, follow_up_expired", async () => {
+    const env = await setup({ warm: true });
+    const dev = await ready(env);
+    const wakeAt = Date.now();
+    dev.send("wake");
+    await vi.waitFor(() => expect(env.records).toHaveLength(1), { timeout: IDLE_MS + 1000 });
+    expect(Date.now() - wakeAt).toBeGreaterThanOrEqual(IDLE_MS - 50);
+    expect(env.fake.sessions[0].received.some((e) => e.type === "session.close")).toBe(true);
+    expect(env.records[0]).toMatchObject({ warm: true, endReason: "follow_up_expired" });
+  });
+
+  it("nach Gesprächsende (stop, Fenster abgelaufen, Trennen) ist keine gestartete Sitzung offen", async () => {
+    const env = await setup({ warm: true });
+    const dev = await ready(env);
+    dev.send("wake");
+    await vi.waitFor(() => expect(openSessions(env)).toHaveLength(1));
+    dev.send("stop");
+    await vi.waitFor(() => expect(openSessions(env)).toHaveLength(0));
+    await vi.waitFor(() => expect(idle(env)).toHaveLength(1));
+    await delay(100);
+    dev.send("wake");
+    await vi.waitFor(() => expect(env.records).toHaveLength(2), { timeout: IDLE_MS + 1000 });
+    await vi.waitFor(() => expect(openSessions(env)).toHaveLength(0));
+    await vi.waitFor(() => expect(idle(env)).toHaveLength(1));
+    await delay(100);
+    dev.send("wake");
+    await vi.waitFor(() => expect(openSessions(env)).toHaveLength(1));
+    dev.ws.terminate();
+    await vi.waitFor(() => expect(env.records).toHaveLength(3));
+    await vi.waitFor(() => expect(openSessions(env)).toHaveLength(0));
+    expect(env.records.map((r) => [r.warm, r.endReason])).toEqual([
+      [true, "stop"],
+      [true, "follow_up_expired"],
+      [true, "disconnect"],
+    ]);
+  });
+
+  for (const variant of ["antwortet nicht", "bricht vor session.started ab"] as const) {
+    it(`Bereitschafts-Socket ${variant} → frische Verbindung mit session.start, Ton vollständig und in Reihenfolge, kein error`, async () => {
+      // Fenster länger als die Startfrist des Bereitschafts-Sockets
+      const env = await setup({ warm: true, live: { followUpS: 5 } });
+      env.fake.options.ignoreStart = true;
+      const dev = await ready(env);
+      env.fake.options.ignoreStart = false;
+      const first = env.fake.sessions[0];
+      const wakeAt = Date.now();
+      dev.send("wake");
+      for (const l of [100, 200, 300]) dev.ws.send(level(l));
+      await vi.waitFor(() => expect(gotStart(first)).toBe(true));
+      if (variant === "bricht vor session.started ab") first.drop();
+      await vi.waitFor(() => expect(first.socketOpen).toBe(false), { timeout: 3000 });
+      if (variant === "antwortet nicht") expect(Date.now() - wakeAt).toBeGreaterThanOrEqual(1950);
+      for (const l of [400, 500]) dev.ws.send(level(l));
+      const fresh = () => env.fake.sessions.find((s) => s !== first && gotStart(s));
+      await vi.waitFor(() => expect(fresh()?.sent.some((e) => e.type === "session.started")).toBe(true), { timeout: 2000 });
+      await vi.waitFor(() => expect(Buffer.concat(fresh()!.audio).length).toBe(5 * 640 * 1.5));
+      const received = Buffer.concat(fresh()!.audio);
+      const values = Array.from({ length: received.length / 2 }, (_, i) => received.readInt16LE(i * 2));
+      for (let i = 1; i < values.length; i++) expect(values[i]).toBeGreaterThanOrEqual(values[i - 1]);
+      expect(values.at(-1)).toBe(500);
+      expect(dev.texts().some((t) => t.type === "error")).toBe(false);
+      expect(dev.lastPhase()?.phase).toBe("listening");
+      dev.send("stop");
+      await vi.waitFor(() => expect(env.records).toHaveLength(1));
+      expect(env.records[0]).toMatchObject({ warm: false, endReason: "stop" });
+      expect(openSessions(env)).toHaveLength(0);
+    });
+  }
+
+  it("Rückfall: Nachfrage-Fenster beginnt mit dem Wechsel neu, die Frage nach dem Ablauf ab Wecken wird noch beantwortet", async () => {
+    // Fenster 1 s → Timer 2,5 s; der Rückfall kommt nach 2 s Startfrist
+    const env = await setup({ warm: true, live: { followUpS: 1 } });
+    env.fake.options.ignoreStart = true;
+    const dev = await ready(env);
+    env.fake.options.ignoreStart = false;
+    const first = env.fake.sessions[0];
+    const wakeAt = Date.now();
+    dev.send("wake");
+    await vi.waitFor(() => expect(gotStart(first)).toBe(true));
+    await vi.waitFor(() => expect(first.socketOpen).toBe(false), { timeout: 3000 });
+    const fresh = () => env.fake.sessions.find((s) => s !== first && gotStart(s));
+    await vi.waitFor(() => expect(fresh()?.sent.some((e) => e.type === "session.started")).toBe(true), { timeout: 2000 });
+    await delay(Math.max(0, wakeAt + 2800 - Date.now()));
+    expect(env.records).toHaveLength(0);
+    expect(openSessions(env)).toHaveLength(1);
+    expect(dev.lastPhase()?.phase).toBe("listening");
+    dev.send("stop");
+    await vi.waitFor(() => expect(env.records).toHaveLength(1));
+    expect(env.records[0]).toMatchObject({ warm: false, endReason: "stop" });
+  });
+
+  it("Rückfall scheitert ebenfalls → error session_failed und idle; nächstes Wecken funktioniert", async () => {
+    const env = await setup({ warm: true, live: { followUpS: 5 } });
+    env.fake.options.ignoreStart = true;
+    const dev = await ready(env);
+    env.fake.options.ignoreStart = false;
+    env.fake.options.failStart = "boom";
+    dev.send("wake");
+    await vi.waitFor(() => expect(dev.lastPhase()?.phase).toBe("idle"), { timeout: 4000 });
+    expect(dev.texts().find((t) => t.type === "error")).toMatchObject({ code: "session_failed", turn_id: 1 });
+    await vi.waitFor(() => expect(env.records.map((r) => r.endReason)).toEqual(["error"]));
+    env.fake.options.failStart = null;
+    for (const s of env.fake.sessions) s.failStart = null;
+    await delay(100);
+    dev.send("wake");
+    await vi.waitFor(() => expect(env.fake.sessions.filter((s) => s.sent.some((e) => e.type === "session.started"))).toHaveLength(1), { timeout: 3000 });
+    expect(dev.lastPhase()).toEqual({ type: "phase", phase: "listening", turn_id: 2 });
+  });
+
+  it("zwei Geräte: ein Socket; letztes Gerät trennt → geschlossen und kein neuer; neues Gerät → wieder einer", async () => {
+    const env = await setup({ warm: true });
+    const a = await ready(env);
+    const b = await env.device("Flur");
+    await delay(200);
+    expect(env.fake.sessions).toHaveLength(1);
+    a.ws.terminate();
+    await delay(200);
+    expect(idle(env)).toHaveLength(1);
+    b.ws.terminate();
+    await vi.waitFor(() => expect(idle(env)).toHaveLength(0));
+    await delay(1500);
+    expect(env.fake.sessions).toHaveLength(1);
+    await env.device("Bad");
+    await vi.waitFor(() => expect(idle(env)).toHaveLength(1));
+    expect(env.fake.sessions).toHaveLength(2);
   });
 });

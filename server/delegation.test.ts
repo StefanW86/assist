@@ -284,3 +284,21 @@ describe("createDelegationHandler: Token-Verbrauch", () => {
     expect(u.usage).toEqual([]);
   });
 });
+
+describe("createDelegationHandler: Dauer der Modell-Anfragen", () => {
+  it("meldet je Anfrage die Dauer von response.created bis zu ihrem Ende, auch bei failed", async () => {
+    let t = 0;
+    const durations: number[] = [];
+    const handle = createDelegationHandler(vi.fn(), vi.fn(), vi.fn(), vi.fn(async () => ({ approve: true })), undefined, () => t, undefined, (ms) => durations.push(ms));
+    const ev = (type: string) => handle({ type: "response.event", event: { type } });
+    t = 1000;
+    await ev("response.created");
+    t = 1600;
+    await ev("response.completed");
+    t = 2600;
+    await ev("response.created");
+    t = 3000;
+    await ev("response.failed");
+    expect(durations).toEqual([600, 400]);
+  });
+});

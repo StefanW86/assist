@@ -9,7 +9,17 @@ const KEEP = 500;
 const STATS_WINDOW = 20;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-export type Round = { user: string; assistant: string; firstAudioMs: number | null; tools: { name: string; ms: number }[]; backend?: BackendUsage };
+/** Zeiten in ms; `at` und `answerMs` zählen ab dem Wecken bzw. dem letzten lauten Mikrofon-Paket. */
+export type Round = {
+  user: string;
+  assistant: string;
+  firstAudioMs: number | null;
+  answerMs?: number | null;
+  /** Dauer je Modell-Anfrage des Backends. */
+  backendMs?: number[];
+  tools: { name: string; ms: number; at?: number }[];
+  backend?: BackendUsage;
+};
 export type NewConversation = {
   source: "device" | "browser";
   deviceName: string | null;
@@ -58,12 +68,13 @@ export function openMeasureStore(file: string) {
   const newest = (limit: number) => db.prepare(`SELECT ${COLUMNS} FROM conversations ORDER BY id DESC LIMIT ?`).all(limit).map(toConversation);
 
   return {
-    add(c: NewConversation) {
-      db.prepare(
+    add(c: NewConversation): number {
+      const { lastInsertRowid } = db.prepare(
         `INSERT INTO conversations (source, device_name, started_at, ended_at, billed_seconds, wall_seconds, setup_ms, end_reason, over_limit, rounds)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       ).run(c.source, c.deviceName, c.startedAt, c.endedAt, c.billedSeconds, Math.round(c.wallSeconds), c.setupMs, c.endReason, c.overLimit ? 1 : 0, JSON.stringify(c.rounds));
       db.prepare("DELETE FROM conversations WHERE id NOT IN (SELECT id FROM conversations ORDER BY id DESC LIMIT ?)").run(KEEP);
+      return Number(lastInsertRowid);
     },
     list: (limit = 100) => newest(limit),
     stats(now: number) {

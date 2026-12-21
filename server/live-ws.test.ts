@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { parseEnv } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FAKE_LIVE_KEY, type FakeLive, type LiveEvent, startFakeLive } from "../e2e/fixtures/live-server.ts";
-import { type LiveEnd, openLiveSession } from "./live-ws.ts";
+import { connectLive, type LiveEnd, openLiveSession } from "./live-ws.ts";
 
 const SESSION = { model: "gpt-live-1.1", audio: { format: { type: "audio/pcm", rate: 24000 } } };
 
@@ -34,6 +34,27 @@ describe("openLiveSession (Fake)", () => {
     await live.started;
     expect(fake.sessions[0].received[0]).toEqual({ type: "session.start", session: SESSION });
     expect(events[0].type).toBe("session.started");
+    live.terminate();
+  });
+
+  it("onOpen kommt einmal, bevor session.started eintrifft", async () => {
+    const order: string[] = [];
+    const live = openLiveSession({ url: fake.url, apiKey: FAKE_LIVE_KEY, session: SESSION, onOpen: () => order.push("open"), onEvent: (e) => order.push((e as LiveEvent).type), onEnd() {} });
+    await live.started;
+    expect(order.slice(0, 2)).toEqual(["open", "session.started"]);
+    expect(order.filter((o) => o === "open")).toHaveLength(1);
+    live.terminate();
+  });
+
+  it("bereits offener Socket: session.start geht dort hinaus, keine zweite Verbindung, kein onOpen", async () => {
+    const ws = connectLive(fake.url, FAKE_LIVE_KEY);
+    await new Promise((r) => ws.addEventListener("open", r));
+    let opened = 0;
+    const live = openLiveSession({ url: fake.url, apiKey: FAKE_LIVE_KEY, session: SESSION, socket: ws, onOpen: () => opened++, onEvent() {}, onEnd() {} });
+    await live.started;
+    expect(fake.sessions).toHaveLength(1);
+    expect(fake.sessions[0].received[0]).toEqual({ type: "session.start", session: SESSION });
+    expect(opened).toBe(0);
     live.terminate();
   });
 

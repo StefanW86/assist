@@ -101,4 +101,13 @@ describe("Kennzahlen", () => {
     s.add({ ...base, setupMs: null, rounds: [round(null)] });
     expect(s.stats(NOW)).toMatchObject({ setupMs: { mean: null, p95: null }, firstAudioMs: { mean: null, p95: null } });
   });
+
+  it("add gibt die ID zurück; answerMs, backendMs und at kommen unverändert zurück", () => {
+    const s = open();
+    const rounds = [{ user: "u", assistant: "a", firstAudioMs: 800, answerMs: 3200, backendMs: [600, 400], tools: [{ name: "ha_get_state", ms: 40, at: 1500 }] }];
+    const id1 = s.add({ ...base, rounds });
+    const id2 = s.add(base);
+    expect(id2).toBe(id1 + 1);
+    expect(s.list().find((c) => c.id === id1)?.rounds).toEqual(rounds);
+  });
 });

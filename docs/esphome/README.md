@@ -12,6 +12,7 @@
 - Lautstärke-Skala: Der Media Player hat `volume_min: 60%`, `volume_max: 100%`. 0 % ist stumm, 1 % ≈ −25 dB, 100 % = 0 dB; jeder Wert ab 1 % ist hörbar. Der DAC `aic3104` regelt allein die Lautstärke, auch die der Stimme: `va_pipecat` bleibt auf 1.0, kein `va_pipecat.set_volume` mehr.
 - Integration `formatBCE/Respeaker-ESPHome-integration` 2026.12.5 (vorher 2026.11.1) mit XVF3800-Firmware 1.1.0; das Gerät spielt sie beim ersten Start nach dem Flashen selbst ein.
 - „Output gain“ (0–6 dB, Standard 0, Kategorie Konfiguration) hebt den analogen Ausgang des DAC an; 0 lässt die Pegel der Firmware. Der eingebaute Verstärker verzerrt über etwa 2,5–3 W: nur schrittweise anheben.
+- Das Wecken (`va_pipecat.start`) geschieht vor dem Aktivierungston; das Mikrofon ist während des Tons schon offen (kein Warten auf das Tonende, keine 400 ms Pause).
 - Unverändert: Hardware, Mikrofon- und Lautsprecherweg, Aktivierungswörter, Stummschalter, Wecker.
 
 Das Board hat in dieser Konfiguration keine frei belegbare Taste. Abbrechen geht mit dem Wort „Stop“ während der Antwort oder über die Aktionen `start_va` / `stop_va` in Home Assistant.
@@ -50,6 +51,7 @@ IP-Adresse statt Hostname. Nicht in die YAML des Geräts, nicht ins Repo.
 10. Klingeln funktioniert auch bei getrenntem Home Assistant.
 11. Eigener Ton je Format (FLAC, MP3, WAV) wird in Schleife gespielt.
 12. Ton nicht erreichbar bzw. Datei defekt: nach 3 s klingelt der eingebaute Ton.
+13. Aktivierungston löst keine eigene Runde aus; sonst Schalter „Wake sound“ aus.
 
 ## Fehlerbilder
 | Zeichen | Ursache | Abhilfe |

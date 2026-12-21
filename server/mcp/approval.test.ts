@@ -13,7 +13,7 @@ const config: Config = {
   liveBackendModel: "m",
   port: 8080,
   settingsKey: "ab".repeat(32),
-  dataDir: "./data", liveWsUrl: "wss://live.test/sessions",
+  dataDir: "./data", liveWsUrl: "wss://live.test/sessions", liveWarm: false,
 };
 
 async function setup() {

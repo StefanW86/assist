@@ -67,10 +67,12 @@ export function createDelegationHandler(
   onCall: (name: string, ms: number) => void = () => {},
   now: () => number = Date.now,
   onUsage: (usage: Usage) => void = () => {},
+  onBackendMs: (ms: number) => void = () => {},
 ): (event: any) => Promise<void> {
   const hostedSince = new Map<string, number>();
   let open = 0;
   let backend = false;
+  let backendSince: number | null = null;
   let resumes = 0; // gesendete response.create ohne zugehoeriges response.created
   const settle = () => {
     if (open === 0 && resumes === 0 && !backend) onWorking(false);
@@ -116,11 +118,14 @@ export function createDelegationHandler(
     const inner = event.event;
     if (inner?.type === BACKEND_STARTED) {
       backend = true;
+      backendSince = now();
       resumes = Math.max(0, resumes - 1);
     }
     if (BACKEND_DONE.includes(inner?.type)) {
       const u = inner.response?.usage;
       if (u) onUsage({ input: u.input_tokens ?? 0, cached: u.input_tokens_details?.cached_tokens ?? 0, output: u.output_tokens ?? 0 });
+      if (backendSince !== null) onBackendMs(now() - backendSince);
+      backendSince = null;
       backend = false;
       settle();
     }

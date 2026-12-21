@@ -61,12 +61,12 @@ describe("Geräte", () => {
 });
 
 describe("Live-Einstellungen", () => {
-  const defaults = { model: "gpt-live-1.2", backendModel: "gpt-6-luna", followUpS: 6, sessionMaxS: 120, browserIdleS: 20, deviceGainPct: 100, deviceGreeting: false, deviceFarewell: false };
+  const defaults = { model: "gpt-live-1.2", backendModel: "gpt-6-luna", backendEffort: "low", followUpS: 6, sessionMaxS: 120, browserIdleS: 20, deviceGainPct: 100, deviceGreeting: false, deviceFarewell: false };
 
   it("Standardwerte, dann gesetzte Werte", () => {
     const { store } = open();
     expect(store.getLive()).toEqual(defaults);
-    const v = { model: "gpt-live-1" as const, backendModel: "gpt-6-sol" as const, followUpS: 3, sessionMaxS: 60, browserIdleS: 10, deviceGainPct: 350, deviceGreeting: true, deviceFarewell: false };
+    const v = { model: "gpt-live-1" as const, backendModel: "gpt-6-sol" as const, backendEffort: "high" as const, followUpS: 3, sessionMaxS: 60, browserIdleS: 10, deviceGainPct: 350, deviceGreeting: true, deviceFarewell: false };
     store.setLive(v);
     expect(store.getLive()).toEqual(v);
   });
@@ -79,6 +79,22 @@ describe("Live-Einstellungen", () => {
     const again = openSettingsStore(file, KEY);
     stores.push(again);
     expect(again.getLive()).toMatchObject({ deviceGreeting: true, deviceFarewell: true });
+  });
+
+  it("Reasoning: gespeicherte Stufe bleibt über ein Neuöffnen erhalten; fehlt sie in alter DB, gilt low", () => {
+    const { store, file } = open();
+    store.setLive({ ...store.getLive(), backendEffort: "high" });
+    store.close();
+    stores.splice(0);
+    const again = openSettingsStore(file, KEY);
+    stores.push(again);
+    expect(again.getLive().backendEffort).toBe("high");
+    const old = new DatabaseSync(file);
+    old.prepare("DELETE FROM settings WHERE key = 'backend_effort'").run();
+    old.close();
+    const third = openSettingsStore(file, KEY);
+    stores.push(third);
+    expect(third.getLive()).toMatchObject({ backendEffort: "low", followUpS: 6 });
   });
 
   it("Backend-Modell: ohne gespeicherten Wert der aus der Konfiguration, unbekannter dort → gpt-6-luna", () => {
