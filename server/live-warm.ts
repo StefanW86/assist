@@ -7,7 +7,7 @@ const RETRY_MAX_MS = 60_000;
 export type WarmSocket = { start(): void; stop(): void; take(): WebSocket | undefined };
 
 /** Hält einen verbundenen Socket zu GPT Live ohne `session.start` bereit. */
-export function createWarmSocket({ url, apiKey }: { url: string; apiKey: string }): WarmSocket {
+export function createWarmSocket({ url, apiKey, onReady }: { url: string; apiKey: string; /** ein Socket ist offen */ onReady?: () => void }): WarmSocket {
   let running = false;
   let current: WebSocket | undefined;
   let timer: NodeJS.Timeout | undefined;
@@ -20,6 +20,7 @@ export function createWarmSocket({ url, apiKey }: { url: string; apiKey: string 
       if (ws !== current) return;
       retryMs = RETRY_MIN_MS;
       timer = setTimeout(replace, REFRESH_MS);
+      onReady?.();
     });
     ws.addEventListener("close", () => {
       if (ws !== current) return;
