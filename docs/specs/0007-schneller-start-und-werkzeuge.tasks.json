@@ -5,6 +5,6 @@
   {"id": "T04", "title": "Backend: Reasoning, parallele Aufrufe, Prompts", "dependsOn": ["T03"], "requirements": ["REQ-15", "REQ-16", "REQ-17", "REQ-18", "REQ-19"], "model": "sonnet", "status": "todo"},
   {"id": "T05", "title": "Zwischenspeicher für HA-Entitäten", "dependsOn": ["T02"], "requirements": ["REQ-20", "REQ-21", "REQ-22", "REQ-23"], "model": "sonnet", "status": "todo"},
   {"id": "T06", "title": "Grundverstärkung der Stimme", "dependsOn": ["T03", "T04"], "requirements": ["REQ-25", "REQ-26"], "model": "sonnet", "status": "todo"},
-  {"id": "T07", "title": "Wecken vor dem Aktivierungston", "dependsOn": [], "requirements": ["REQ-27"], "model": "sonnet", "status": "todo"},
+  {"id": "T07", "title": "Wecken vor dem Aktivierungston", "dependsOn": [], "requirements": ["REQ-27"], "model": "sonnet", "status": "done", "commit": "a9bee26", "notes": "Review: 0/0/0"},
   {"id": "T08", "title": "Messwerte nachher, Empfehlung, Doku", "dependsOn": ["T03", "T04", "T05", "T06"], "requirements": ["REQ-28"], "model": "sonnet", "status": "todo"}
 ], "closing": {"status": "todo"}}
