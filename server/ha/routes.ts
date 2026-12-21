@@ -65,8 +65,8 @@ export function haTools(ha: Pick<McpClient, "callTool">, config: Config, store: 
           fields: ["entities", "entity_has_more"],
           config_time_budget: 0.001,
         })) as { entities?: CachedEntity[]; entity_has_more?: boolean } | null;
-        if (res?.entity_has_more) return search(query);
-        list = res?.entities ?? [];
+        if (!Array.isArray(res?.entities) || res.entity_has_more) return search(query);
+        list = res.entities;
         cache.set(domain, list);
       }
       const q = query?.toLowerCase();
@@ -78,7 +78,11 @@ export function haTools(ha: Pick<McpClient, "callTool">, config: Config, store: 
       const res = (await ha.callTool("ha_get_state", { entity_id: shown.map((e) => e.entity_id), fields: ["state"] })) as {
         data?: { states?: Record<string, { state: unknown }> };
       } | null;
-      const states = res?.data?.states ?? {};
+      const states = res?.data?.states;
+      if (!states || typeof states !== "object") {
+        cache.drop(domain);
+        return fail("invalid_state_response");
+      }
       const found = shown.filter((e) => e.entity_id in states);
       if (found.length < shown.length) cache.drop(domain);
       return found.map((e) => ({ ...e, state: states[e.entity_id].state }));
