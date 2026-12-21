@@ -74,11 +74,12 @@ describe("validatePrompt", () => {
 });
 
 describe("validateLive", () => {
-  const live = { model: "gpt-live-1.2", backendModel: "gpt-6-luna", followUpS: 6, sessionMaxS: 120, browserIdleS: 20, deviceGainPct: 100, deviceGreeting: false, deviceFarewell: true };
+  const live = { model: "gpt-live-1.2", backendModel: "gpt-6-luna", backendEffort: "low", followUpS: 6, sessionMaxS: 120, browserIdleS: 20, deviceGainPct: 100, deviceGreeting: false, deviceFarewell: true };
   it("akzeptiert Grenzwerte", () => {
     const low = { ...live, model: "gpt-live-1", backendModel: "gpt-6-sol", followUpS: 2, sessionMaxS: 600, browserIdleS: 5 };
     expect(validateLive(low)).toEqual({ ok: true, value: low });
     expect(validateLive({ ...live, model: "gpt-live-1.1" }).ok).toBe(true);
+    for (const backendEffort of ["none", "low", "medium", "high"]) expect(validateLive({ ...live, backendEffort }).ok).toBe(true);
     expect(validateLive({ ...live, followUpS: 30, sessionMaxS: 30, browserIdleS: 300, deviceGainPct: 800 }).ok).toBe(true);
   });
   it("lehnt Werte außerhalb, Kommazahlen und Texte ab", () => {
@@ -88,7 +89,7 @@ describe("validateLive", () => {
     }
   });
   it("Schalter und Backend-Modell: fehlend oder falscher Typ → Fehler am Feld", () => {
-    for (const [field, value] of [["deviceGreeting", "1"], ["deviceGreeting", undefined], ["deviceFarewell", 1], ["deviceFarewell", undefined], ["backendModel", "gpt-5"], ["backendModel", undefined]] as const) {
+    for (const [field, value] of [["deviceGreeting", "1"], ["deviceGreeting", undefined], ["deviceFarewell", 1], ["deviceFarewell", undefined], ["backendModel", "gpt-5"], ["backendModel", undefined], ["backendEffort", "max"], ["backendEffort", 1], ["backendEffort", undefined]] as const) {
       const r = validateLive({ ...live, [field]: value });
       expect(r).toEqual({ ok: false, errors: { [field]: "Ungültiger Wert." } });
     }

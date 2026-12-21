@@ -120,16 +120,17 @@ describe("createConversations", () => {
   });
 
   it("wake → sofort listening; session.start mit Modell, gespeichertem Backend-Modell und 24 kHz; Ton vor session.started kommt vollständig und in Reihenfolge an", async () => {
-    const env = await setup();
+    const env = await setup({ live: { backendEffort: "medium" } });
     env.fake.options.startDelayMs = 300;
     const dev = await env.device();
     dev.send("wake");
     for (const level of [100, 200, 300]) dev.ws.send(Buffer.from(new Int16Array(320).fill(level).buffer));
     await vi.waitFor(() => expect(dev.lastPhase()).toEqual({ type: "phase", phase: "listening", turn_id: 1 }));
     await vi.waitFor(() => expect(env.fake.sessions[0]?.received[0]?.type).toBe("session.start"));
-    const session = env.fake.sessions[0].received[0].session as { model: string; audio: unknown; delegation: { responses: { model: string } } };
+    const session = env.fake.sessions[0].received[0].session as { model: string; audio: unknown; delegation: { responses: { model: string; reasoning: unknown } } };
     expect(session.model).toBe("gpt-live-1");
     expect(session.delegation.responses.model).toBe("gpt-6-sol");
+    expect(session.delegation.responses.reasoning).toEqual({ effort: "medium" });
     expect(session.audio).toEqual({ format: { type: "audio/pcm", rate: 24000 } });
     expect(env.fake.sessions[0].audio).toHaveLength(0);
     await vi.waitFor(() => expect(Buffer.concat(env.fake.sessions[0].audio).length).toBe(3 * 640 * 1.5));
