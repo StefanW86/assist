@@ -37,6 +37,15 @@ describe("openLiveSession (Fake)", () => {
     live.terminate();
   });
 
+  it("onOpen kommt einmal, bevor session.started eintrifft", async () => {
+    const order: string[] = [];
+    const live = openLiveSession({ url: fake.url, apiKey: FAKE_LIVE_KEY, session: SESSION, onOpen: () => order.push("open"), onEvent: (e) => order.push((e as LiveEvent).type), onEnd() {} });
+    await live.started;
+    expect(order.slice(0, 2)).toEqual(["open", "session.started"]);
+    expect(order.filter((o) => o === "open")).toHaveLength(1);
+    live.terminate();
+  });
+
   it("falscher Key: started lehnt ab", async () => {
     const live = openLiveSession({ url: fake.url, apiKey: "sk-falsch", session: SESSION, onEvent() {}, onEnd() {} });
     await expect(live.started).rejects.toThrow();

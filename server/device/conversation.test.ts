@@ -960,3 +960,130 @@ describe("loadSession-Läufe", () => {
     expect(names).not.toContain("alt");
   });
 });
+
+describe("Zeitachse und Pegel im Gesprächssatz (feste Uhr)", () => {
+  const response = (s: FakeSession, type: string) => s.emit({ type: "response.event", event: { type } });
+
+  async function clocked(opts: { startDelayMs?: number } = {}) {
+    const clock = { t: 0 };
+    const hooked: typeof openLiveSession = (o) =>
+      openLiveSession({
+        ...o,
+        onOpen: () => ((clock.t = 300), o.onOpen?.()),
+        onEvent: (e) => ((e as LiveEvent).type === "session.started" && (clock.t = 700), o.onEvent(e)),
+      });
+    const env = await setup({ now: () => clock.t, openLive: hooked });
+    env.fake.options.startDelayMs = opts.startDelayMs ?? 0;
+    const dev = await env.device();
+    return { env, dev, clock };
+  }
+
+  it("Socket bei 300, session.started bei 700, Mikrofon vor dem Start bei 100, erste laute Ausgabe bei 1500", async () => {
+    const { env, dev, clock } = await clocked({ startDelayMs: 400 });
+    dev.send("wake");
+    await vi.waitFor(() => expect(clock.t).toBe(300));
+    clock.t = 100;
+    dev.ws.send(loudMic());
+    await delay(50);
+    await vi.waitFor(() => expect(env.fake.sessions[0].sent.some((e) => e.type === "session.started")).toBe(true));
+    expect(clock.t).toBe(700);
+    clock.t = 1500;
+    env.fake.sessions[0].speak(300);
+    await vi.waitFor(() => expect(dev.lastPhase()?.phase).toBe("speaking"), { timeout: 2000 });
+    dev.send("stop");
+    await vi.waitFor(() => expect(env.records).toHaveLength(1));
+    expect(env.records[0]).toMatchObject({ openMs: 300, setupMs: 700, firstInputMs: 700, firstOutputMs: 1500 });
+  });
+
+  it("Aufbau scheitert: nur der eingetretene Zeitpunkt, Endgrund error", async () => {
+    const { env, dev } = await clocked();
+    env.fake.options.failStart = "server_error";
+    dev.send("wake");
+    await vi.waitFor(() => expect(env.records).toHaveLength(1));
+    expect(env.records[0]).toMatchObject({ openMs: 300, setupMs: null, firstInputMs: null, firstOutputMs: null, outRmsDb: null, outPeakDb: null, endReason: "error" });
+  });
+
+  it("Frage, Delegation mit zwei Modell-Anfragen und einem Werkzeug: firstAudioMs, answerMs, backendMs, Werkzeug-at", async () => {
+    const { env, dev, clock } = await clocked();
+    const s = await wakeStarted(env, dev);
+    clock.t = 0;
+    dev.ws.send(loudMic());
+    await delay(50);
+    clock.t = 800;
+    s.speak(300);
+    await vi.waitFor(() => expect(dev.lastPhase()?.phase).toBe("speaking"), { timeout: 2000 });
+    await delay(450); // die Ansage ist vorbei
+    say(s, "Ist die Tür zu");
+    s.emit({ type: "session.delegation.created" });
+    clock.t = 1000;
+    response(s, "response.created");
+    clock.t = 1500;
+    s.emit({ type: "response.event", event: { type: "response.output_item.done", item: { type: "function_call", name: "ha_get_state", call_id: "c1", arguments: JSON.stringify({ entity_id: "lock.haustuer" }) } } });
+    await vi.waitFor(() => expect(s.received.some((e) => e.type === "response.create")).toBe(true), { timeout: 3000 });
+    clock.t = 1600;
+    response(s, "response.completed");
+    clock.t = 2600;
+    response(s, "response.created");
+    clock.t = 3000;
+    response(s, "response.completed");
+    await delay(100);
+    clock.t = 3200;
+    s.speak(300);
+    await vi.waitFor(() => expect(env.records[0] ?? sentAudio(s).length).toBeTruthy());
+    await delay(300);
+    dev.send("stop");
+    await vi.waitFor(() => expect(env.records).toHaveLength(1));
+    const r = env.records[0].rounds[0];
+    expect(r).toMatchObject({ firstAudioMs: 800, answerMs: 3200, backendMs: [600, 400] });
+    expect(r.tools).toEqual([{ name: "ha_get_state", ms: 0, at: 1500 }]);
+  });
+
+  it("ohne Delegation: answerMs null, backendMs leer; neue Äußerung vor der Antwort: alte Runde behält null", async () => {
+    const { env, dev, clock } = await clocked();
+    const s = await wakeStarted(env, dev);
+    dev.ws.send(loudMic());
+    await delay(50);
+    say(s, "Hallo");
+    s.emit({ type: "session.output_transcript.delta", delta: "Hi" });
+    await delay(50);
+    s.emit({ type: "session.delegation.created" });
+    say(s, "Eins");
+    clock.t = 1000;
+    response(s, "response.created");
+    response(s, "response.completed");
+    await delay(50);
+    // Delegation fertig, vor der Antwort kommt eine neue Äußerung
+    dev.ws.send(loudMic());
+    await delay(50);
+    say(s, "Zwei");
+    s.emit({ type: "session.output_transcript.delta", delta: "Antwort" });
+    await delay(50);
+    clock.t = 2000;
+    s.speak(300);
+    await vi.waitFor(() => expect(dev.lastPhase()?.phase).toBe("speaking"), { timeout: 2000 });
+    dev.send("stop");
+    await vi.waitFor(() => expect(env.records).toHaveLength(1));
+    const rounds = env.records[0].rounds;
+    expect(rounds[0]).toMatchObject({ user: "Hallo", answerMs: null, backendMs: [] });
+    expect(rounds.map((r) => r.answerMs ?? null)).toEqual(rounds.map(() => null));
+  });
+
+  it("Fake-Live spricht (Sinus 8000): outPeakDb -12,2, outRmsDb -15,3; ohne laute Ausgabe null", async () => {
+    const env = await setup();
+    const dev = await env.device();
+    const s = await wakeStarted(env, dev);
+    s.speak(500);
+    await vi.waitFor(() => expect(isFollowUp(dev.lastPhase())).toBe(true), { timeout: 3000 });
+    dev.send("stop");
+    await vi.waitFor(() => expect(env.records).toHaveLength(1));
+    expect(env.records[0].outPeakDb).toBeCloseTo(-12.2, 0);
+    expect(Math.abs(env.records[0].outPeakDb! + 12.2)).toBeLessThanOrEqual(0.2);
+    expect(Math.abs(env.records[0].outRmsDb! + 15.3)).toBeLessThanOrEqual(0.2);
+
+    const quiet = await env.device("Bad");
+    await wakeStarted(env, quiet);
+    quiet.send("stop");
+    await vi.waitFor(() => expect(env.records).toHaveLength(2));
+    expect(env.records[1]).toMatchObject({ outPeakDb: null, outRmsDb: null });
+  });
+});
