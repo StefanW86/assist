@@ -1153,6 +1153,15 @@ describe("Bereitschafts-Socket", () => {
     expect(env.conversations.openCount()).toBe(0);
   });
 
+  it("ohne Bereitschafts-Socket (LIVE_WARM=0): Gerät verbindet, ohne Wecken keine Verbindung zu Live", async () => {
+    const env = await setup();
+    const dev = await env.device();
+    dev.ws.send(loudMic());
+    await realDelay(300);
+    expect(env.fake.sessions).toHaveLength(0);
+    expect(env.conversations.openCount()).toBe(0);
+  });
+
   it("wake → session.start auf der bestehenden Verbindung; warm, openMs 0; danach eine zweite Verbindung ohne session.start", async () => {
     const env = await setup({ warm: true });
     const dev = await ready(env);

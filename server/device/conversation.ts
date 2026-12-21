@@ -284,9 +284,12 @@ export function createConversations({
       // Der Handler kennt offene Aufrufe und ausstehende response.create; ein response.completed allein beendet nichts.
       (active) => {
         delegating = active;
-        if (active) pauseIdle();
-        else {
-          awaitingAnswer = rounds.at(-1) ?? null;
+        if (active) {
+          awaitingAnswer = null;
+          pauseIdle();
+        } else {
+          const last = rounds.at(-1);
+          awaitingAnswer = last && last.answerMs === undefined ? last : null;
           restartIdle();
         }
       },
