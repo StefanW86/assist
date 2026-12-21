@@ -129,13 +129,15 @@ Berechnete Sekunden aller Gespräche: 104; Wanduhr: 150.4 s. Alle neun Antworten
 
 Berechnete Sekunden aller Gespräche: 8; Wanduhr: 20.2 s.
 
-### Vergleich Vorher / Nachher (Median in ms, Stufe low, je n=3 außer angegeben)
+### Vergleich Vorher / Nachher (Median in ms, je n=3 außer angegeben)
+
+„Vorher“ lief mit `gpt-6-sol` ohne `--effort` (Standard-Stufe des Modells), „Nachher“ mit Stufe low.
 
 | Messwert | Vorher | Nachher `gpt-6-sol` | Nachher `gpt-6-luna` | Nachher ohne Bereitschafts-Socket |
 |---|---|---|---|---|
 | Aufbau openMs | 610 | 0 | 0 | 626 |
-| Aufbau setupMs | 1002 | 582 | 406 | 1159 |
-| Aufbau firstOutputMs | 1901 | 1549 | 1474 | 2026 |
+| Aufbau setupMs | 1002 | 582 | 505 | 1159 |
+| Aufbau firstOutputMs | 1901 | 1549 | 1472 | 2026 |
 | Frage 1 firstAudioMs | 2082 | 2180 | 2074 | – |
 | Frage 1 answerMs | 4378 | 3076 | 3773 | – |
 | Frage 1 backendMs Summe | 1722 | 967 | 1347 | – |
@@ -152,11 +154,11 @@ Was die Zahlen zeigen: Der Bereitschafts-Socket entfernt `openMs` (0 gegen 606�
 
 ### Zwischenspeicher für HA-Entitäten: gemessen, nicht gebaut
 
-Ein Zwischenspeicher für `ha_search` (T05) wurde gebaut, gemessen und wieder zurückgenommen (Revert fd1267f), weil er nicht schneller ist. Direktmessung am echten ha-mcp, Median aus 6 Durchgängen, Domain light mit 35 Entitäten: Suche mit Domain und query (alter Weg) 352 ms; Liste der Domain (limit 200) 347 ms, mit `state` 345 ms; `ha_get_state` mit 35 IDs 480 ms, mit 1 ID 49 ms. Der Zwischenspeicher brauchte kalt zwei Aufrufe (ca. 830 ms statt 352 ms; im damaligen Messlauf `ha_search` 876 ms statt 352 ms) und warm für eine ganze Domain 480 ms statt 352 ms; schneller wäre er nur warm bei wenigen Treffern. Die Suche ohne Domain dauert 3–5 s (gemessen 2804–5290 ms), weil ha-mcp dann auch Automationen und Skripte durchsucht. In der Prod-Mess-DB (13.–21.12.2026) liegen 51 Suchen vor: 34 unter 600 ms, 14 zwischen 600 und 1500 ms, 3 ab 3 s; diese 3 machen die Hälfte der gesamten Suchzeit aus (25,1 von 49,9 s). Die `ha_search`-Werte in Lauf 1 und 2 (348–448 ms) entsprechen wieder dem alten Weg.
+Ein Zwischenspeicher für `ha_search` (T05) wurde gebaut, gemessen und wieder zurückgenommen (Revert fd1267f), weil er nicht schneller ist. Direktmessung am echten ha-mcp, Median aus 6 Durchgängen, Domain light mit 35 Entitäten: Suche mit Domain und query (alter Weg) 352 ms; Liste der Domain (limit 200) 347 ms, mit `state` 345 ms; `ha_get_state` mit 35 IDs 480 ms, mit 1 ID 49 ms. Der Zwischenspeicher brauchte kalt zwei Aufrufe (ca. 830 ms statt 352 ms; im damaligen Messlauf `ha_search` 876 ms statt 352 ms) und warm für eine ganze Domain 480 ms statt 352 ms; schneller wäre er nur warm bei wenigen Treffern. Die Suche ohne Domain dauert 3–5 s (gemessen 2804–5290 ms), weil ha-mcp dann auch Automationen und Skripte durchsucht. In der Prod-Mess-DB (13.–21.12.2026) liegen 51 Suchen vor: 34 unter 600 ms, 14 zwischen 600 und 1500 ms, 3 ab 3 s; diese 3 machen die Hälfte der gesamten Suchzeit aus (25,1 von 49,9 s). Die `ha_search`-Werte in Lauf 1 (353–448 ms) und Lauf 2 (356–495 ms) entsprechen wieder dem alten Weg (Vorher 348–397 ms).
 
 ## Empfehlung
 
-`gpt-6-sol` mit Stufe low bleibt das Backend-Modell; für `gpt-6-luna` fehlt ein Beleg. Herangezogen sind nur Messwerte des Backends (je n=3, Median und Spanne von `backendMs` Summe): Bei Frage 1 (Zeitfrage) war `gpt-6-sol` niedriger (967, 834–1119) als `gpt-6-luna` (1347, 1295–1795), die Spannen überlappen nicht; `gpt-6-luna` rief dort in 3 von 3 Durchgängen `web_search` auf, `gpt-6-sol` in keinem. Bei Frage 3 (Wetter) ebenso (2195, 1970–2684 gegen 3210, 2676–3221), dort überlappen die Spannen knapp. Bei Frage 2 liegen beide gleich (1877, 1602–1886 gegen 1826, 1586–1840), also innerhalb der Streuung. Mehr Ausgabe-Token bei `gpt-6-luna` in Frage 3 (338 gegen 201) passt zur längeren Zeit. Mit n=3 je Messwert ist das ein Hinweis, kein Beweis; ein Vorteil für `gpt-6-luna` zeigt sich in keiner Frage.
+`gpt-6-sol` mit Stufe low bleibt das Backend-Modell; für `gpt-6-luna` fehlt ein Beleg. Herangezogen sind nur Messwerte des Backends (je n=3, Median und Spanne von `backendMs` Summe): Bei Frage 1 (Zeitfrage) war `gpt-6-sol` niedriger (967, 834–1119) als `gpt-6-luna` (1347, 1295–1795), die Spannen überlappen nicht; `gpt-6-luna` rief dort in 3 von 3 Durchgängen `web_search` auf, `gpt-6-sol` in keinem. Bei Frage 3 (Wetter) ebenso (2195, 1970–2684 gegen 3210, 2676–3221), dort überlappen die Spannen knapp. Bei Frage 2 liegen beide gleich (1877, 1602–1886 gegen 1826, 1586–1840), also innerhalb der Streuung. Mehr Ausgabe-Token bei `gpt-6-luna` in Frage 3 (338 gegen 201) passt zur längeren Zeit. Mit n=3 je Messwert ist das ein Hinweis, kein Beweis; ein Vorteil für `gpt-6-luna` zeigt sich in keiner Frage. In Prod ist `gpt-6-sol` in den Einstellungen gewählt und bleibt es; der Standard für neue Installationen (`gpt-6-luna`) ist unverändert.
 
 ### Beobachtung: Frage in mehrere Runden zerlegt
 
