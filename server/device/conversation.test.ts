@@ -1228,6 +1228,28 @@ describe("Bereitschafts-Socket", () => {
     });
   }
 
+  it("Rückfall: Nachfrage-Fenster beginnt mit dem Wechsel neu, die Frage nach dem Ablauf ab Wecken wird noch beantwortet", async () => {
+    // Fenster 1 s → Timer 2,5 s; der Rückfall kommt nach 2 s Startfrist
+    const env = await setup({ warm: true, live: { followUpS: 1 } });
+    env.fake.options.ignoreStart = true;
+    const dev = await ready(env);
+    env.fake.options.ignoreStart = false;
+    const first = env.fake.sessions[0];
+    const wakeAt = Date.now();
+    dev.send("wake");
+    await vi.waitFor(() => expect(gotStart(first)).toBe(true));
+    await vi.waitFor(() => expect(first.socketOpen).toBe(false), { timeout: 3000 });
+    const fresh = () => env.fake.sessions.find((s) => s !== first && gotStart(s));
+    await vi.waitFor(() => expect(fresh()?.sent.some((e) => e.type === "session.started")).toBe(true), { timeout: 2000 });
+    await delay(Math.max(0, wakeAt + 2800 - Date.now()));
+    expect(env.records).toHaveLength(0);
+    expect(openSessions(env)).toHaveLength(1);
+    expect(dev.lastPhase()?.phase).toBe("listening");
+    dev.send("stop");
+    await vi.waitFor(() => expect(env.records).toHaveLength(1));
+    expect(env.records[0]).toMatchObject({ warm: false, endReason: "stop" });
+  });
+
   it("Rückfall scheitert ebenfalls → error session_failed und idle; nächstes Wecken funktioniert", async () => {
     const env = await setup({ warm: true, live: { followUpS: 5 } });
     env.fake.options.ignoreStart = true;
