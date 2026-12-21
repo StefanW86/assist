@@ -19,6 +19,9 @@ import { createTools } from "../tools.ts";
 import { createConversations, type ConversationRecord } from "./conversation.ts";
 import { startDeviceServer } from "./server.ts";
 
+// Die Tests warten in Echtzeit (Nachfrage-Fenster, Stille); mehrere brauchen über 4,5 s und liefen in der CI ins Standardlimit von 5 s.
+vi.setConfig({ testTimeout: 15_000 });
+
 const KEY = "ab".repeat(32);
 const FOLLOW_UP_S = 0.5;
 const IDLE_MS = FOLLOW_UP_S * 1000 + 1500;
