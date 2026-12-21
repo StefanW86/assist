@@ -1077,6 +1077,29 @@ describe("Zeitachse und Pegel im Gesprächssatz (feste Uhr)", () => {
     expect(rounds.map((r) => r.answerMs ?? null)).toEqual(rounds.map(() => null));
   });
 
+  it("Delegation kurz inaktiv und wieder aktiv: laute Ausgabe dazwischen zählt nicht als Antwort", async () => {
+    const { env, dev, clock } = await clocked();
+    const s = await wakeStarted(env, dev);
+    clock.t = 0;
+    dev.ws.send(loudMic());
+    await delay(50);
+    say(s, "Ist die Tür zu");
+    s.emit({ type: "session.delegation.created" });
+    clock.t = 1000;
+    await response(s, "response.created");
+    clock.t = 2000;
+    await response(s, "response.completed"); // Delegation kurz inaktiv
+    s.emit({ type: "session.delegation.created" }); // nächster Backend-Schritt
+    clock.t = 2100;
+    await response(s, "response.created");
+    clock.t = 3000;
+    s.speak(300);
+    await vi.waitFor(() => expect(dev.lastPhase()?.phase).toBe("speaking"), { timeout: 2000 });
+    dev.send("stop");
+    await vi.waitFor(() => expect(env.records).toHaveLength(1));
+    expect(env.records[0].rounds[0].answerMs ?? null).toBeNull();
+  });
+
   it("Fake-Live spricht (Sinus 8000): outPeakDb -12,2, outRmsDb -15,3; ohne laute Ausgabe null", async () => {
     const env = await setup();
     const dev = await env.device();
